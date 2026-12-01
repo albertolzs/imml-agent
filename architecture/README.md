@@ -17,6 +17,7 @@ Specification only. **No application code has been written**; the repository con
 | `09_security.md` | `security_and_quality_specification.md` (Task 8) |
 | `10_project_structure.md` | `project_structure.md` (Task 9) |
 | `11_implementation_roadmap.md` | `implementation_roadmap.md` (Task 10) |
+| `12_code_auditor.md` | Code Auditor addendum (eighth agent) |
 
 Schemas (`../schemas/`): `workflow_state`, `approval_request`, `approval_response`, `artifact_metadata`, `agent_output` (`*.schema.json`) plus `common.defs.schema.json` and 23 tool contracts in `tools/`. All 29 files are valid JSON Schema 2020-12 with every `$ref` resolved, and conditional rules were exercised with positive/negative sample instances.
 
@@ -69,6 +70,9 @@ Schemas (`../schemas/`): `workflow_state`, `approval_request`, `approval_respons
 | A-31 | Decision submission is not among the specified tools | Agents must not reach it | `human.submit_decision` exists on the Approval Service only |
 | A-32 | `pytest` listed as runtime dependency | Packaging hygiene | Move to dev group |
 | A-33 | GitHub credentials that open PRs may technically merge | Requirement 8 | No merge tool/code path + rulesets requiring human review + detection of agent-identity merges; residual risk documented (`09` §3.5) |
+| A-34 | Retry limit for the Code Auditor not specified | Unbounded loops | 2, advisory: exhaustion sets `AUDIT_UNAVAILABLE` and does not suspend the workflow (`12` CA-3) |
+| A-35 | Audit budget and analyzer set not specified | Cost, scope creep | Audit sub-cap 10 % of token budget; analyzers listed in `12` §3; offline vulnerability DB |
+| A-36 | Which package the new agent audits | Scope of the agent | The target library at the pinned base SHA, not `imml-agent` itself; findings feed the Triager (confirmed by the owner) |
 
 ## 4. Prompt amendments required before implementation (prompts themselves were not modified)
 
@@ -87,7 +91,7 @@ Schemas (`../schemas/`): `workflow_state`, `approval_request`, `approval_respons
 
 | Item | Status | Evidence |
 |---|---|---|
-| All seven agents have clearly defined responsibilities | ✔ | `02` §1, `04` §3 |
+| All eight agents have clearly defined responsibilities | ✔ | `02` §1, `04` §3 |
 | Every agent has explicit input/output contracts | ✔ | `02` §1, `schemas/agent_output.schema.json` |
 | Every tool has a documented schema | ✔ | `schemas/tools/*` (23), `03` |
 | Tool permissions follow least privilege | ✔ | `04`, `x-tool.agent_roles` per tool |
@@ -114,3 +118,7 @@ Schemas (`../schemas/`): `workflow_state`, `approval_request`, `approval_respons
 2. Configure forge rulesets/branch protection and register approvers/keys before Milestone 4–5.
 3. Decide on retention and optional WORM storage; confirm cost/time budgets.
 4. Confirm assumptions A-03, A-05, A-07, A-08, A-25 (numeric defaults) — they are configuration, easy to change.
+
+## Addendum: Code Auditor (eighth agent)
+
+See `12_code_auditor.md`. It adds `agents/code_auditor.md` and `schemas/code_audit_report.schema.json`. The edits listed in `12` §9 have been applied to 01–06, 11 and the schemas. Docs 07–10 needed no change.

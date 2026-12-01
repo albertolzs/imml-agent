@@ -124,22 +124,37 @@ Legend for external APIs: *via tool* means the agent never talks to the service;
 | **Human approval** | **`human.request_approval` for `GATE_2` only** (and only when no BLOCKER/CRITICAL finding and all quality gates pass — enforced by the gateway, `03` `human.request_approval`); `human.get_decision` (read) |
 | **Explicitly denied** | fixes of any kind, approving own work (no approval tool beyond *requesting*), GATE_1, merge/close, PR comments/reviews, modifying the approved proposal/plan |
 
+### 3.8 Code Auditor (`code_auditor`)
+
+Added by `12_code_auditor.md`. The Triager reads audit artifacts so it can convert findings into candidate issues; no other agent reads them.
+
+| Dimension | Permission |
+|---|---|
+| **Read** | `repo.get_metadata`, `repo.get_tree`, `repo.read_file` (pinned base SHA, denylist applies); `file.read`/`file.list` on categories `context`, `audit` (own and previous reports), scratch; `workflow.get_state` |
+| **Write** | `workflow.save_artifact` types `audit_shard`, `code_audit_report` (category `audit`); scratch files |
+| **Execution** | `sandbox.execute` / `sandbox.get_logs`, profile `python_analysis` only, state `ISSUE_DISCOVERY` only, read-only checkout at the base SHA |
+| **Repository** | read-only via `repo.*`; no Git or PR tools |
+| **External API** | none (`issues.*`, academic providers and the network are denied) |
+| **Human approval** | none |
+| **Explicitly denied** | `file.write(repo)`, Git, PR, issue and approval tools, proposal and research artifacts, any other sandbox profile |
+
 ## 4. Artifact category access matrix
 
 R = read, W = write (only the artifact types listed in §5 for that agent), – = none, R* = read restricted to artifacts tied to the selected/approved proposal.
 
-| Category | IT | LS | FP | AE | DEV | QA | REV |
-|---|---|---|---|---|---|---|---|
-| `context` | R | R | R | R | R | R | R |
-| `issues` | R/W | R | R | R | – | – | – |
-| `research` | – | R/W | R | R | R* | – | R* |
-| `proposals` | – | – | R/W | R/W | R* (approved) | R* (approved) | R* (approved) |
-| `implementation` | – | – | – | R/W | R/W (breakdown only) | R* (approved plan) | R* (approved plan + breakdown) |
-| `development` | – | – | – | – | R/W | R | R |
-| `qa` | – | – | – | – | R | R/W | R |
-| `benchmarks` | – | – | – | – | R | R/W | R |
-| `review` | – | – | – | – | R | – | R/W |
-| `approvals` | – | – | – | R (own gate) | R | R | R |
+| Category | IT | LS | FP | AE | DEV | QA | REV | CA |
+|---|---|---|---|---|---|---|---|---|
+| `context` | R | R | R | R | R | R | R | R |
+| `issues` | R/W | R | R | R | – | – | – | R |
+| `audit` | R | – | – | – | – | – | – | R/W |
+| `research` | – | R/W | R | R | R* | – | R* | – |
+| `proposals` | – | – | R/W | R/W | R* (approved) | R* (approved) | R* (approved) | – |
+| `implementation` | – | – | – | R/W | R/W (breakdown only) | R* (approved plan) | R* (approved plan + breakdown) | – |
+| `development` | – | – | – | – | R/W | R | R | – |
+| `qa` | – | – | – | – | R | R/W | R | – |
+| `benchmarks` | – | – | – | – | R | R/W | R | – |
+| `review` | – | – | – | – | R | – | R/W | – |
+| `approvals` | – | – | – | R (own gate) | R | R | R | – |
 
 `approvals/` artifacts are written exclusively by the gateway/Approval Service; `agent_transcript` is readable only by orchestrator/human.
 
@@ -147,6 +162,8 @@ R = read, W = write (only the artifact types listed in §5 for that agent), – 
 
 | Artifact type | Category | Scope | Producer (only writer) |
 |---|---|---|---|
+| `audit_shard` | audit | workflow | CA |
+| `code_audit_report` | audit | workflow | CA |
 | `coding_standards` | context | workflow | orchestrator |
 | `dataset_catalog` | context | workflow | orchestrator |
 | `dependency_manifest` | context | workflow | orchestrator |
@@ -236,31 +253,31 @@ Writes by a role to a type that is not its own are rejected with `ARTIFACT_TYPE_
 
 (Generated from the same definitions as `schemas/tools/*`; ● allowed, ◐ allowed with scope restriction, – denied.)
 
-| Tool | IT | LS | FP | AE | DEV | QA | REV | ORCH | HUM |
-|---|---|---|---|---|---|---|---|---|---|
-| `repo.get_metadata` | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ● | – |
-| `repo.get_tree` | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ● | – |
-| `repo.read_file` | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ● | – |
-| `git.create_branch` | – | – | – | – | ◐ | – | – | – | – |
-| `git.diff` | – | – | – | – | ◐ | ◐ | ◐ | ● | ● |
-| `git.commit` | – | – | – | – | ◐ | – | – | – | – |
-| `git.push` | – | – | – | – | ◐ | – | – | – | – |
-| `issues.list` | ● | ● | ● | ● | – | – | – | ● | – |
-| `issues.get` | ● | ● | ● | ● | ◐ | ◐ | ◐ | ● | – |
-| `pr.create_draft` | – | – | – | – | ● | – | – | – | – |
-| `pr.get_status` | – | – | – | – | ◐ | ◐ | ◐ | ● | ● |
-| `file.read` | ● | ● | ● | ● | ● | ◐ | ◐ | ● | ● |
-| `file.write` | ◐ | ◐ | ◐ | ◐ | ● | ◐ | ◐ | – | – |
-| `file.list` | ● | ● | ● | ● | ● | ● | ● | ● | ● |
-| `sandbox.execute` | – | – | – | – | ◐ | ◐ | ◐ | ● | – |
-| `sandbox.get_logs` | – | – | – | – | ● | ● | ● | ● | ● |
-| `academic.search` | – | ● | – | – | – | – | – | ● | – |
-| `academic.get_paper` | – | ● | ◐ | ◐ | ◐ | – | ◐ | ● | – |
-| `academic.get_citations` | – | ● | – | ◐ | – | – | – | ● | – |
-| `human.request_approval` | – | – | – | ◐ | – | – | ◐ | ● | – |
-| `human.get_decision` | – | – | – | ◐ | ● | – | ● | ● | ● |
-| `workflow.get_state` | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ● | ● |
-| `workflow.save_artifact` | ● | ● | ● | ◐ | ◐ | ● | ◐ | ● | – |
+| Tool | IT | LS | FP | AE | DEV | QA | REV | CA | ORCH | HUM |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `repo.get_metadata` | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ● | – |
+| `repo.get_tree` | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ● | – |
+| `repo.read_file` | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ● | – |
+| `git.create_branch` | – | – | – | – | ◐ | – | – | – | – | – |
+| `git.diff` | – | – | – | – | ◐ | ◐ | – | ◐ | ● | ● |
+| `git.commit` | – | – | – | – | ◐ | – | – | – | – | – |
+| `git.push` | – | – | – | – | ◐ | – | – | – | – | – |
+| `issues.list` | ● | ● | ● | ● | – | – | – | – | ● | – |
+| `issues.get` | ● | ● | ● | ● | ◐ | ◐ | – | ◐ | ● | – |
+| `pr.create_draft` | – | – | – | – | ● | – | – | – | – | – |
+| `pr.get_status` | – | – | – | – | ◐ | ◐ | – | ◐ | ● | ● |
+| `file.read` | ● | ● | ● | ● | ● | ◐ | ◐ | ◐ | ● | ● |
+| `file.write` | ◐ | ◐ | ◐ | ◐ | ● | ◐ | ◐ | ◐ | – | – |
+| `file.list` | ● | ● | ● | ● | ● | ● | ◐ | ● | ● | ● |
+| `sandbox.execute` | – | – | – | – | ◐ | ◐ | ◐ | ◐ | ● | – |
+| `sandbox.get_logs` | – | – | – | – | ● | ● | ◐ | ● | ● | ● |
+| `academic.search` | – | ● | – | – | – | – | – | – | ● | – |
+| `academic.get_paper` | – | ● | ◐ | ◐ | ◐ | – | – | ◐ | ● | – |
+| `academic.get_citations` | – | ● | – | ◐ | – | – | – | – | ● | – |
+| `human.request_approval` | – | – | – | ◐ | – | – | – | ◐ | ● | – |
+| `human.get_decision` | – | – | – | ◐ | ● | – | – | ● | ● | ● |
+| `workflow.get_state` | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ● | ● |
+| `workflow.save_artifact` | ● | ● | ● | ◐ | ◐ | ● | ◐ | ◐ | ● | – |
 
 
 ## 10. Policy test suite (acceptance of this specification)

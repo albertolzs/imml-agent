@@ -14,12 +14,14 @@
       "DEVELOPMENT (developer)",
       "TEST_DESIGN",
       "TEST_EXECUTION (qa_engineer)",
-      "IMPLEMENTATION_REVIEW (code_benchmark_reviewer)"
+      "IMPLEMENTATION_REVIEW (code_benchmark_reviewer)",
+      "ISSUE_DISCOVERY (code_auditor)"
     ],
     "agent_roles": {
       "developer": "profile python_development only; worktree mounted read-write",
       "qa_engineer": "python_test and python_benchmark; worktree read-only + QA overlay",
-      "code_benchmark_reviewer": "python_test; python_benchmark ONLY as replay of a QA benchmark_manifest (command must equal manifest entry)"
+      "code_benchmark_reviewer": "python_test; python_benchmark ONLY as replay of a QA benchmark_manifest (command must equal manifest entry)",
+      "code_auditor": "profile python_analysis only; ISSUE_DISCOVERY only; commit checkout at base SHA, read-only"
     },
     "other_principals": [
       "orchestrator"
@@ -68,7 +70,7 @@
       }
     ],
     "rules": [
-      "Profile limits are listed in 03_tool_specifications.md §Sandbox profiles and enforced by the container runtime/cgroups, not by the caller.",
+      "Profile limits are listed in 03_tool_specifications.md \u00a7Sandbox profiles and enforced by the container runtime/cgroups, not by the caller.",
       "Containers: non-root, read-only root filesystem, all capabilities dropped, no-new-privileges, default seccomp, no Docker socket, no host mounts other than those declared, environment scrubbed to the allowlist, ephemeral, image pinned by digest.",
       "TIMED_OUT/OOM_KILLED kill the whole process group; logs captured up to the log cap are preserved.",
       "Exit status and logs are always preserved and hashed, including for failed or timed-out runs.",
@@ -96,7 +98,8 @@
           "enum": [
             "python_development",
             "python_test",
-            "python_benchmark"
+            "python_benchmark",
+            "python_analysis"
           ]
         },
         "argv": {
@@ -217,7 +220,8 @@
           "enum": [
             "python_development",
             "python_test",
-            "python_benchmark"
+            "python_benchmark",
+            "python_analysis"
           ]
         },
         "status": {

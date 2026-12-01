@@ -19,7 +19,8 @@
       "architect_evaluator": "scratch, artifact (per category policy)",
       "developer": "repo (DEV/QA/REV), scratch, artifact (per category policy)",
       "qa_engineer": "repo (DEV/QA/REV), scratch, artifact (per category policy)",
-      "code_benchmark_reviewer": "repo (DEV/QA/REV), scratch, artifact (per category policy)"
+      "code_benchmark_reviewer": "repo (DEV/QA/REV), scratch, artifact (per category policy)",
+      "code_auditor": "scratch, artifact (context, audit)"
     },
     "other_principals": [
       "orchestrator",

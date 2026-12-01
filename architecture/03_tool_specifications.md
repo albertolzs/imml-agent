@@ -1060,26 +1060,26 @@ The forge layer (`ForgeClient` interface) targets **GitHub** first; GitLab (merg
 
 All profiles share the same hardening: container per execution (never reused), non-root user (uid 10001), read-only root filesystem, `tmpfs` for `/tmp`, **all Linux capabilities dropped**, `no-new-privileges`, default seccomp profile plus denylist for `ptrace`, `mount`, `bpf`, `keyctl`, no `--privileged`, no Docker socket, no host PID/IPC/network namespace, user-namespace remap, **no host credentials** (no `~/.ssh`, `~/.config`, cloud metadata endpoint blocked, environment rebuilt from the profile allowlist — the host environment is never inherited), image pinned by digest (`imml-sandbox-<profile>@sha256:…`, built from the target repo lockfile by the orchestrator's image-build step outside agent control), execution killed as a process group on timeout, stdout/stderr captured (10 MiB cap per stream, head+tail retained), unique `execution_id`, logs preserved as immutable `sandbox_log` artifacts.
 
-| Setting | `python_development` | `python_test` | `python_benchmark` |
-|---|---|---|---|
-| Intended user | Developer | QA (also Reviewer re-runs) | QA (Reviewer **replay-only**) |
-| Allowed states | IMPLEMENTATION_PLANNING, DEVELOPMENT | TEST_DESIGN, TEST_EXECUTION, IMPLEMENTATION_REVIEW | TEST_EXECUTION (QA), IMPLEMENTATION_REVIEW (REV replay) |
-| Repository mount | worktree **read-write** at `/workspace` | commit checkout **read-only** (+ ephemeral overlay copy for QA test patch) | commit checkout **read-only** |
-| Other mounts | `/inputs` ro (artifacts), `/out` rw | `/inputs` ro, `/out` rw | `/inputs` ro (datasets, masks, manifest), `/out` rw |
-| Network | `package_proxy`: egress only to the internal PyPI proxy, restricted to packages already in the lockfile or listed in the Gate-1-approved plan; everything else dropped | **none** | **none** |
-| CPU | 2 cores (cgroup quota) | 4 cores | 8 cores **pinned** (cpuset), host-exclusive lock (no co-scheduled workload) |
-| RAM (swap disabled) | 4 GiB | 8 GiB | 32 GiB default; manifest may request ≤ 64 GiB if approved in config |
-| PIDs | 256 | 512 | 512 |
-| Writable disk | 5 GiB | 5 GiB | 20 GiB |
-| Timeout default / hard max | 15 min / 30 min | 30 min / 60 min | 2 h / 6 h |
-| GPU | no | no | optional (`gpu:true` in manifest) on GPU hosts, exclusive device, memory recorded |
-| Executable allowlist (`argv[0]`) | `python`, `python3`, `pytest`, `ruff`, `black`, `mypy`, `uv` (pip-install subset, proxy only) | `python` (`-m pytest`, `-m coverage` only), `pytest`, `coverage` | `python` running a script/module named in the `benchmark_manifest` |
-| `python -c` | allowed | denied | denied |
-| Env allowlist | `PYTHONHASHSEED`, `OMP_NUM_THREADS`, `MKL_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `IMML_SEED`, `PYTHONDONTWRITEBYTECODE`, `TZ` (fixed UTC) | same + `PYTEST_ADDOPTS` (validated subset: `-x -q --maxfail --timeout -k -m -p no:cacheprovider`) | `PYTHONHASHSEED`, thread vars (must equal CPU count), `IMML_SEED`, `CUDA_VISIBLE_DEVICES` |
-| Concurrency | 1 per workflow | up to 4 per workflow (sharded by test module) | 1 per workflow, 1 per host |
-| Git inside container | `git` binary absent; `.git` not mounted | same | same |
-| May start network servers / install system packages | no | no | no |
-| Output artifacts allowed | `sandbox_log` (by gateway) | `sandbox_log`, `qa_report` inputs (junit/coverage), `dependency_audit_report` inputs | `benchmark_results` inputs, `sandbox_log` |
+| Setting | `python_development` | `python_test` | `python_benchmark` | `python_analysis` |
+|---|---|---|---|---|
+| Intended user | Developer | QA (also Reviewer re-runs) | QA (Reviewer **replay-only**) | Code Auditor |
+| Allowed states | IMPLEMENTATION_PLANNING, DEVELOPMENT | TEST_DESIGN, TEST_EXECUTION, IMPLEMENTATION_REVIEW | TEST_EXECUTION (QA), IMPLEMENTATION_REVIEW (REV replay) | ISSUE_DISCOVERY |
+| Repository mount | worktree **read-write** at `/workspace` | commit checkout **read-only** (+ ephemeral overlay copy for QA test patch) | commit checkout **read-only** | commit checkout at base SHA **read-only** |
+| Other mounts | `/inputs` ro (artifacts), `/out` rw | `/inputs` ro, `/out` rw | `/inputs` ro (datasets, masks, manifest), `/out` rw | `/inputs` ro, `/out` rw |
+| Network | `package_proxy`: egress only to the internal PyPI proxy, restricted to packages already in the lockfile or listed in the Gate-1-approved plan; everything else dropped | **none** | **none** | **none** (offline vulnerability DB baked into the image) |
+| CPU | 2 cores (cgroup quota) | 4 cores | 8 cores **pinned** (cpuset), host-exclusive lock (no co-scheduled workload) | 4 cores |
+| RAM (swap disabled) | 4 GiB | 8 GiB | 32 GiB default; manifest may request ≤ 64 GiB if approved in config | 8 GiB |
+| PIDs | 256 | 512 | 512 | 512 |
+| Writable disk | 5 GiB | 5 GiB | 20 GiB | 5 GiB |
+| Timeout default / hard max | 15 min / 30 min | 30 min / 60 min | 2 h / 6 h | 20 min / 40 min |
+| GPU | no | no | optional (`gpu:true` in manifest) on GPU hosts, exclusive device, memory recorded | no |
+| Executable allowlist (`argv[0]`) | `python`, `python3`, `pytest`, `ruff`, `black`, `mypy`, `uv` (pip-install subset, proxy only) | `python` (`-m pytest`, `-m coverage` only), `pytest`, `coverage` | `python` running a script/module named in the `benchmark_manifest` | `python`, `ruff`, `mypy`, `bandit`, `vulture`, `radon`, `pip-audit`, `pylint`, `pytest`, `coverage` |
+| `python -c` | allowed | denied | denied | denied |
+| Env allowlist | `PYTHONHASHSEED`, `OMP_NUM_THREADS`, `MKL_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `IMML_SEED`, `PYTHONDONTWRITEBYTECODE`, `TZ` (fixed UTC) | same + `PYTEST_ADDOPTS` (validated subset: `-x -q --maxfail --timeout -k -m -p no:cacheprovider`) | `PYTHONHASHSEED`, thread vars (must equal CPU count), `IMML_SEED`, `CUDA_VISIBLE_DEVICES` | as `python_test` |
+| Concurrency | 1 per workflow | up to 4 per workflow (sharded by test module) | 1 per workflow, 1 per host | up to 6 per workflow (one per audit shard) |
+| Git inside container | `git` binary absent; `.git` not mounted | same | same | same |
+| May start network servers / install system packages | no | no | no | no |
+| Output artifacts allowed | `sandbox_log` (by gateway) | `sandbox_log`, `qa_report` inputs (junit/coverage), `dependency_audit_report` inputs | `benchmark_results` inputs, `sandbox_log` | `sandbox_log`, `audit_shard` inputs (scratch scripts under /out) |
 
 Resource accounting is read from the container's cgroup (`memory.peak`, `cpu.stat`) and returned in `resource_usage`; benchmark memory therefore reflects the whole process tree. OOM kills yield `OOM_KILLED` with `oom_killed=true`; infrastructure failures (daemon down, image pull failure, node loss) yield `INFRA_ERROR` with `infra_failure=true` so they are never mistaken for a defect in the code under test and do not consume Developer/QA retries unless repeated three times.
 
@@ -1093,8 +1093,8 @@ Resource accounting is read from the container's cgroup (`memory.peak`, `cpu.sta
 |---|---|
 | Mutating | yes (requires `idempotency_key`) |
 | Idempotent | yes |
-| Allowed workflow states | IMPLEMENTATION_PLANNING; DEVELOPMENT (developer); TEST_DESIGN; TEST_EXECUTION (qa_engineer); IMPLEMENTATION_REVIEW (code_benchmark_reviewer) |
-| Agents | DEV, QA, REV |
+| Allowed workflow states | IMPLEMENTATION_PLANNING; DEVELOPMENT (developer); TEST_DESIGN; TEST_EXECUTION (qa_engineer); IMPLEMENTATION_REVIEW (code_benchmark_reviewer); ISSUE_DISCOVERY (code_auditor) |
+| Agents | DEV, QA, REV, CA |
 | Other principals | orchestrator |
 | Machine contract | `schemas/tools/sandbox.execute.schema.json` (`#/$defs/Input`, `#/$defs/Output`) |
 
@@ -1102,7 +1102,7 @@ Resource accounting is read from the container's cgroup (`memory.peak`, `cpu.sta
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `profile` | enum(python_development\|python_test\|python_benchmark) | **yes** |  |
+| `profile` | enum(python_development\|python_test\|python_benchmark\|python_analysis) | **yes** |  |
 | `argv` | array<string> | **yes** | Argument vector; argv[0] must be on the profile executable allowlist. No shell is ever invoked; shell metacharacters have no meaning. |
 | `cwd` | `RepoPath` | no | Working directory relative to the mounted repository root; default root |
 | `source` | object | no | worktree = current managed worktree (developer); commit = detached checkout of an exact SHA (qa/reviewer, required so results bind to a SHA) |
@@ -1120,7 +1120,7 @@ Resource accounting is read from the container's cgroup (`memory.peak`, `cpu.sta
 | Field | Type | Always present | Description |
 |---|---|---|---|
 | `execution_id` | `Uuid` | yes |  |
-| `profile` | enum(python_development\|python_test\|python_benchmark) | yes |  |
+| `profile` | enum(python_development\|python_test\|python_benchmark\|python_analysis) | yes |  |
 | `status` | enum(RUNNING\|SUCCEEDED\|FAILED\|TIMED_OUT\|OOM_KILLED\|CANCELLED\|INFRA_ERROR) | yes |  |
 | `exit_code` | integer \| null | no |  |
 | `started_at` | `Timestamp` | yes |  |
@@ -1706,31 +1706,31 @@ The state-management service **owns workflow transitions**. Agents can read stat
 
 Legend: ● allowed within state gating · ◐ allowed with a scope restriction (see §9.1) · – denied (default deny). ORCH = orchestrator and system services, HUM = authenticated human via CLI.
 
-| Tool | IT | LS | FP | AE | DEV | QA | REV | ORCH | HUM |
-|---|---|---|---|---|---|---|---|---|---|
-| `repo.get_metadata` | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ● | – |
-| `repo.get_tree` | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ● | – |
-| `repo.read_file` | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ● | – |
-| `git.create_branch` | – | – | – | – | ◐ | – | – | – | – |
-| `git.diff` | – | – | – | – | ◐ | ◐ | ◐ | ● | ● |
-| `git.commit` | – | – | – | – | ◐ | – | – | – | – |
-| `git.push` | – | – | – | – | ◐ | – | – | – | – |
-| `issues.list` | ● | ● | ● | ● | – | – | – | ● | – |
-| `issues.get` | ● | ● | ● | ● | ◐ | ◐ | ◐ | ● | – |
-| `pr.create_draft` | – | – | – | – | ● | – | – | – | – |
-| `pr.get_status` | – | – | – | – | ◐ | ◐ | ◐ | ● | ● |
-| `file.read` | ● | ● | ● | ● | ● | ◐ | ◐ | ● | ● |
-| `file.write` | ◐ | ◐ | ◐ | ◐ | ● | ◐ | ◐ | – | – |
-| `file.list` | ● | ● | ● | ● | ● | ● | ● | ● | ● |
-| `sandbox.execute` | – | – | – | – | ◐ | ◐ | ◐ | ● | – |
-| `sandbox.get_logs` | – | – | – | – | ● | ● | ● | ● | ● |
-| `academic.search` | – | ● | – | – | – | – | – | ● | – |
-| `academic.get_paper` | – | ● | ◐ | ◐ | ◐ | – | ◐ | ● | – |
-| `academic.get_citations` | – | ● | – | ◐ | – | – | – | ● | – |
-| `human.request_approval` | – | – | – | ◐ | – | – | ◐ | ● | – |
-| `human.get_decision` | – | – | – | ◐ | ● | – | ● | ● | ● |
-| `workflow.get_state` | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ● | ● |
-| `workflow.save_artifact` | ● | ● | ● | ◐ | ◐ | ● | ◐ | ● | – |
+| Tool | IT | LS | FP | AE | DEV | QA | REV | CA | ORCH | HUM |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `repo.get_metadata` | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ● | – |
+| `repo.get_tree` | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ● | – |
+| `repo.read_file` | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ● | – |
+| `git.create_branch` | – | – | – | – | ◐ | – | – | – | – | – |
+| `git.diff` | – | – | – | – | ◐ | ◐ | – | ◐ | ● | ● |
+| `git.commit` | – | – | – | – | ◐ | – | – | – | – | – |
+| `git.push` | – | – | – | – | ◐ | – | – | – | – | – |
+| `issues.list` | ● | ● | ● | ● | – | – | – | – | ● | – |
+| `issues.get` | ● | ● | ● | ● | ◐ | ◐ | – | ◐ | ● | – |
+| `pr.create_draft` | – | – | – | – | ● | – | – | – | – | – |
+| `pr.get_status` | – | – | – | – | ◐ | ◐ | – | ◐ | ● | ● |
+| `file.read` | ● | ● | ● | ● | ● | ◐ | ◐ | ◐ | ● | ● |
+| `file.write` | ◐ | ◐ | ◐ | ◐ | ● | ◐ | ◐ | ◐ | – | – |
+| `file.list` | ● | ● | ● | ● | ● | ● | ◐ | ● | ● | ● |
+| `sandbox.execute` | – | – | – | – | ◐ | ◐ | ◐ | ◐ | ● | – |
+| `sandbox.get_logs` | – | – | – | – | ● | ● | ◐ | ● | ● | ● |
+| `academic.search` | – | ● | – | – | – | – | – | – | ● | – |
+| `academic.get_paper` | – | ● | ◐ | ◐ | ◐ | – | – | ◐ | ● | – |
+| `academic.get_citations` | – | ● | – | ◐ | – | – | – | – | ● | – |
+| `human.request_approval` | – | – | – | ◐ | – | – | – | ◐ | ● | – |
+| `human.get_decision` | – | – | – | ◐ | ● | – | – | ● | ● | ● |
+| `workflow.get_state` | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ● | ● |
+| `workflow.save_artifact` | ● | ● | ● | ◐ | ◐ | ● | ◐ | ◐ | ● | – |
 
 
 ### 9.1 Scope restrictions
@@ -1744,6 +1744,7 @@ Legend: ● allowed within state gating · ◐ allowed with a scope restriction 
 | `repo.get_metadata` | DEV | read-only; ref limited to pinned base SHA, target-branch snapshot, or (DEV/QA/REV) the current proposal's feature branch |
 | `repo.get_metadata` | QA | read-only; ref limited to pinned base SHA, target-branch snapshot, or (DEV/QA/REV) the current proposal's feature branch |
 | `repo.get_metadata` | REV | read-only; ref limited to pinned base SHA, target-branch snapshot, or (DEV/QA/REV) the current proposal's feature branch |
+| `repo.get_metadata` | CA | read-only; ref limited to pinned base SHA |
 | `repo.get_tree` | IT | read-only; same ref rules as repo.get_metadata |
 | `repo.get_tree` | LS | read-only; same ref rules as repo.get_metadata |
 | `repo.get_tree` | FP | read-only; same ref rules as repo.get_metadata |
@@ -1751,6 +1752,7 @@ Legend: ● allowed within state gating · ◐ allowed with a scope restriction 
 | `repo.get_tree` | DEV | read-only; same ref rules as repo.get_metadata |
 | `repo.get_tree` | QA | read-only; same ref rules as repo.get_metadata |
 | `repo.get_tree` | REV | read-only; same ref rules as repo.get_metadata |
+| `repo.get_tree` | CA | read-only; same ref rules as repo.get_metadata |
 | `repo.read_file` | IT | read-only; denylist applies to every role |
 | `repo.read_file` | LS | read-only; denylist applies to every role |
 | `repo.read_file` | FP | read-only; denylist applies to every role |
@@ -1758,6 +1760,7 @@ Legend: ● allowed within state gating · ◐ allowed with a scope restriction 
 | `repo.read_file` | DEV | read-only; denylist applies to every role |
 | `repo.read_file` | QA | read-only; denylist applies to every role |
 | `repo.read_file` | REV | read-only; denylist applies to every role |
+| `repo.read_file` | CA | read-only; denylist applies; pinned base SHA |
 | `git.create_branch` | DEV | sole holder; only for `selected_proposal_id` with a valid Gate 1 approval |
 | `git.diff` | DEV | own proposal branch |
 | `git.diff` | QA | read-only, own proposal branch |
@@ -1782,6 +1785,7 @@ Legend: ● allowed within state gating · ◐ allowed with a scope restriction 
 | `file.read` | DEV | repo, scratch, artifact (per category policy) |
 | `file.read` | QA | repo (read-only), scratch, artifact |
 | `file.read` | REV | repo (read-only), scratch, artifact |
+| `file.read` | CA | scratch, artifact (context, audit) |
 | `file.read` | IT | scratch, artifact |
 | `file.read` | LS | scratch, artifact |
 | `file.read` | FP | scratch, artifact |
@@ -1789,6 +1793,7 @@ Legend: ● allowed within state gating · ◐ allowed with a scope restriction 
 | `file.write` | DEV | repo + scratch |
 | `file.write` | QA | scratch only |
 | `file.write` | REV | scratch only |
+| `file.write` | CA | scratch only |
 | `file.write` | IT | scratch only |
 | `file.write` | LS | scratch only |
 | `file.write` | FP | scratch only |
@@ -1800,12 +1805,15 @@ Legend: ● allowed within state gating · ◐ allowed with a scope restriction 
 | `file.list` | DEV | repo (DEV/QA/REV), scratch, artifact (per category policy) |
 | `file.list` | QA | repo (DEV/QA/REV), scratch, artifact (per category policy) |
 | `file.list` | REV | repo (DEV/QA/REV), scratch, artifact (per category policy) |
+| `file.list` | CA | scratch, artifact (context, audit) |
 | `sandbox.execute` | DEV | profile python_development only; worktree mounted read-write |
 | `sandbox.execute` | QA | python_test and python_benchmark; worktree read-only + QA overlay |
 | `sandbox.execute` | REV | python_test; python_benchmark ONLY as replay of a QA benchmark_manifest (command must equal manifest entry) |
+| `sandbox.execute` | CA | profile python_analysis only; ISSUE_DISCOVERY only; commit checkout at base SHA, read-only |
 | `sandbox.get_logs` | DEV | executions of the same workflow |
 | `sandbox.get_logs` | QA | executions of the same workflow |
 | `sandbox.get_logs` | REV | executions of the same workflow |
+| `sandbox.get_logs` | CA | own executions only |
 | `academic.search` | LS | all providers; request budget per invocation (default 300 provider calls) |
 | `academic.get_paper` | LS | any paper |
 | `academic.get_paper` | FP | papers referenced by proposals (verification) |
@@ -1826,6 +1834,7 @@ Legend: ● allowed within state gating · ◐ allowed with a scope restriction 
 | `workflow.get_state` | DEV | own workflow only |
 | `workflow.get_state` | QA | own workflow only |
 | `workflow.get_state` | REV | own workflow only |
+| `workflow.get_state` | CA | own workflow only |
 | `workflow.save_artifact` | IT | category issues: issue_shard, issue_triage_report |
 | `workflow.save_artifact` | LS | category research: literature_candidates, paper_dossier, literature_research_report |
 | `workflow.save_artifact` | FP | category proposals: feature_proposals |
@@ -1833,6 +1842,7 @@ Legend: ● allowed within state gating · ◐ allowed with a scope restriction 
 | `workflow.save_artifact` | DEV | categories implementation+development: dev_task_breakdown, implementation_report |
 | `workflow.save_artifact` | QA | categories qa+benchmarks: qa_test_design, qa_test_suite_patch, qa_report, benchmark_manifest, benchmark_results, benchmark_baselines, missingness_masks |
 | `workflow.save_artifact` | REV | category review: review_report, review_replay_result, decision_brief_gate2 |
+| `workflow.save_artifact` | CA | category audit: audit_shard, code_audit_report |
 
 
 ### 9.2 Workflow-state gating
@@ -1853,8 +1863,8 @@ Legend: ● allowed within state gating · ◐ allowed with a scope restriction 
 | `file.read` | all non-terminal states |
 | `file.write` | DEVELOPMENT (scope repo); all agent-active states (scope scratch) |
 | `file.list` | all non-terminal states |
-| `sandbox.execute` | IMPLEMENTATION_PLANNING; DEVELOPMENT (developer); TEST_DESIGN; TEST_EXECUTION (qa_engineer); IMPLEMENTATION_REVIEW (code_benchmark_reviewer) |
-| `sandbox.get_logs` | IMPLEMENTATION_PLANNING; DEVELOPMENT; TEST_DESIGN; TEST_EXECUTION; IMPLEMENTATION_REVIEW |
+| `sandbox.execute` | IMPLEMENTATION_PLANNING; DEVELOPMENT (developer); TEST_DESIGN; TEST_EXECUTION (qa_engineer); IMPLEMENTATION_REVIEW (code_benchmark_reviewer); ISSUE_DISCOVERY (code_auditor) |
+| `sandbox.get_logs` | ISSUE_DISCOVERY (code_auditor); IMPLEMENTATION_PLANNING; DEVELOPMENT; TEST_DESIGN; TEST_EXECUTION; IMPLEMENTATION_REVIEW |
 | `academic.search` | RESEARCH_DISCOVERY; RESEARCH_ANALYSIS |
 | `academic.get_paper` | RESEARCH_DISCOVERY; RESEARCH_ANALYSIS; FEATURE_IDEATION; PROPOSAL_EVALUATION; IMPLEMENTATION_PLANNING; DEVELOPMENT; IMPLEMENTATION_REVIEW |
 | `academic.get_citations` | RESEARCH_DISCOVERY; RESEARCH_ANALYSIS; PROPOSAL_EVALUATION |

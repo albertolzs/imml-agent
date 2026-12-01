@@ -19,7 +19,8 @@
       "issue_triager": "scratch, artifact",
       "literature_scout": "scratch, artifact",
       "feature_proposer": "scratch, artifact",
-      "architect_evaluator": "scratch, artifact"
+      "architect_evaluator": "scratch, artifact",
+      "code_auditor": "scratch, artifact (context, audit)"
     },
     "other_principals": [
       "orchestrator",

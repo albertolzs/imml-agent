@@ -19,7 +19,8 @@
       "architect_evaluator": "read-only; ref limited to pinned base SHA, target-branch snapshot, or (DEV/QA/REV) the current proposal's feature branch",
       "developer": "read-only; ref limited to pinned base SHA, target-branch snapshot, or (DEV/QA/REV) the current proposal's feature branch",
       "qa_engineer": "read-only; ref limited to pinned base SHA, target-branch snapshot, or (DEV/QA/REV) the current proposal's feature branch",
-      "code_benchmark_reviewer": "read-only; ref limited to pinned base SHA, target-branch snapshot, or (DEV/QA/REV) the current proposal's feature branch"
+      "code_benchmark_reviewer": "read-only; ref limited to pinned base SHA, target-branch snapshot, or (DEV/QA/REV) the current proposal's feature branch",
+      "code_auditor": "read-only; ref limited to pinned base SHA"
     },
     "other_principals": [
       "orchestrator"

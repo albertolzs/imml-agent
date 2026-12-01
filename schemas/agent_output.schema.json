@@ -30,14 +30,17 @@
       "type": "string",
       "enum": [
         "ANALYSIS",
+        "ANALYZE_SHARD",
         "DISCOVERY",
         "EVALUATION",
         "IDEATION",
         "IMPLEMENTATION",
         "INTEGRATE_TESTS",
+        "PLAN",
         "PLANNING",
         "REVIEW",
         "SYNTHESIS",
+        "SYNTHESIZE",
         "TEST_DESIGN",
         "TEST_EXECUTION"
       ]
@@ -46,6 +49,8 @@
       "type": "string",
       "enum": [
         "architect_evaluator_output",
+        "audit_shard",
+        "code_auditor_output",
         "code_benchmark_reviewer_output",
         "dev_task_breakdown",
         "developer_output",
@@ -675,6 +680,73 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "schema_id": {
+            "const": "audit_shard"
+          }
+        },
+        "required": [
+          "schema_id"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/audit_shard"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "schema_id": {
+            "const": "code_auditor_output"
+          }
+        },
+        "required": [
+          "schema_id"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/code_auditor_output"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "agent": {
+            "const": "code_auditor"
+          }
+        },
+        "required": [
+          "agent"
+        ]
+      },
+      "then": {
+        "properties": {
+          "mode": {
+            "enum": [
+              "PLAN",
+              "ANALYZE_SHARD",
+              "SYNTHESIZE"
+            ]
+          },
+          "schema_id": {
+            "enum": [
+              "audit_shard",
+              "code_auditor_output"
+            ]
+          }
+        }
+      }
     }
   ],
   "$defs": {
@@ -787,6 +859,27 @@
               },
               "recommended_action": {
                 "type": "string"
+              },
+              "source": {
+                "enum": [
+                  "FORGE_ISSUE",
+                  "CODE_AUDIT"
+                ],
+                "description": "Amendment (architecture/12): origin of the item; default FORGE_ISSUE"
+              },
+              "audit_finding_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^CA-[0-9a-f]{8}$"
+                }
+              },
+              "related_audit_findings": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^CA-[0-9a-f]{8}$"
+                }
               }
             },
             "additionalProperties": false,
@@ -3797,6 +3890,43 @@
         "pull_request_url"
       ],
       "description": "Preserves agents/code_benchmark_reviewer.md with additive evidence fields. The Reviewer does NOT receive the proposal evaluator's scores (independence)."
+    },
+    "code_auditor_output": {
+      "$ref": "code_audit_report.schema.json",
+      "description": "Preserves agents/code_auditor.md output schema"
+    },
+    "audit_shard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "shard_id",
+        "files",
+        "findings",
+        "tool_runs"
+      ],
+      "properties": {
+        "shard_id": {
+          "type": "string"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "code_audit_report.schema.json#/$defs/Finding"
+          }
+        },
+        "tool_runs": {
+          "type": "array",
+          "items": {
+            "$ref": "code_audit_report.schema.json#/properties/tool_runs/items"
+          }
+        }
+      }
     }
   }
 }

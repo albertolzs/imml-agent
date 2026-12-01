@@ -14,12 +14,14 @@
       "DEVELOPMENT",
       "TEST_DESIGN",
       "TEST_EXECUTION",
-      "IMPLEMENTATION_REVIEW"
+      "IMPLEMENTATION_REVIEW",
+      "ISSUE_DISCOVERY (code_auditor)"
     ],
     "agent_roles": {
       "developer": "executions of the same workflow",
       "qa_engineer": "executions of the same workflow",
-      "code_benchmark_reviewer": "executions of the same workflow"
+      "code_benchmark_reviewer": "executions of the same workflow",
+      "code_auditor": "own executions only"
     },
     "other_principals": [
       "orchestrator",

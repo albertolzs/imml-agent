@@ -75,7 +75,8 @@
         "architect_evaluator",
         "developer",
         "qa_engineer",
-        "code_benchmark_reviewer"
+        "code_benchmark_reviewer",
+        "code_auditor"
       ],
       "description": "Agent role identifiers"
     },
@@ -89,6 +90,7 @@
         "developer",
         "qa_engineer",
         "code_benchmark_reviewer",
+        "code_auditor",
         "orchestrator",
         "human",
         "system"
@@ -126,6 +128,7 @@
       "enum": [
         "context",
         "issues",
+        "audit",
         "research",
         "proposals",
         "implementation",
@@ -143,10 +146,12 @@
         "agent_transcript",
         "approval_decision",
         "approval_request",
+        "audit_shard",
         "benchmark_baselines",
         "benchmark_manifest",
         "benchmark_results",
         "closed_issues",
+        "code_audit_report",
         "coding_standards",
         "commit_log",
         "dataset_catalog",

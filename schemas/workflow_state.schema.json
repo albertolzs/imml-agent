@@ -313,7 +313,8 @@
               "architect_evaluator",
               "developer",
               "qa_engineer",
-              "code_benchmark_reviewer"
+              "code_benchmark_reviewer",
+              "code_auditor"
             ]
           },
           "scope_key": {
@@ -875,6 +876,16 @@
             }
           },
           "additionalProperties": false
+        },
+        "flags": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "AUDIT_UNAVAILABLE"
+            ]
+          },
+          "description": "Non-blocking workflow flags (architecture/12 CA-3)"
         }
       },
       "additionalProperties": false,

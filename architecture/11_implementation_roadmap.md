@@ -28,7 +28,7 @@ M8 hardening tasks that must not wait (secret scanner, path jail, policy tests, 
 
 ## Milestone 2 — Research
 
-**Tasks:** (1) Repository Snapshot Service + mirror reader + `repo.*` tools; (2) `issues.*` tools + GitHub read adapter (+ fixture forge); (3) `AgentRunner`, `LLMClient`, prompt loader, output validation layers; (4) Issue Triager (DISCOVERY shards, ANALYSIS) with fan-out/merge; (5) academic adapters (7 providers) + normalizer, deduper, merger, cache, raw-response artifacts; (6) Literature Scout (DISCOVERY/ANALYSIS/SYNTHESIS); (7) research/issue artifact generation and schemas; (8) retry policies IT 2 / LS 3 wired.
+**Tasks:** (1) Repository Snapshot Service + mirror reader + `repo.*` tools; (2) `issues.*` tools + GitHub read adapter (+ fixture forge); (3) `AgentRunner`, `LLMClient`, prompt loader, output validation layers; (4) Issue Triager (DISCOVERY shards, ANALYSIS) with fan-out/merge; (5) academic adapters (7 providers) + normalizer, deduper, merger, cache, raw-response artifacts; (6) Literature Scout (DISCOVERY/ANALYSIS/SYNTHESIS); (7) research/issue artifact generation and schemas; (8) retry policies IT 2 / LS 3 wired; (9) **Code Auditor** (`agents/code_auditor.md`), `python_analysis` sandbox profile and analyzer image, audit shards, advisory failure path (`AUDIT_UNAVAILABLE`), Triager integration (`12`) — after task (4), before the Scout needs the triage report.
 **Dependencies:** M1.
 **Deliverables:** working stages T01–T05 against a real repository (read-only) and live providers; provider fixtures; artifacts under `_shared/`.
 **Acceptance:** `open_issues` equals the forge listing; triage output validates and passes semantic checks; Scout papers all verified via `academic.get_paper`, DOI/arXiv preserved, retrieval timestamps present; unavailable provider → partial results with `complete=false`; unavailable full text → `analysis_basis` recorded; no write call possible (tested).
@@ -93,7 +93,7 @@ M8 hardening tasks that must not wait (secret scanner, path jail, policy tests, 
 
 | Check | Where |
 |---|---|
-| Seven agents with responsibilities and I/O contracts | `02` §1, `schemas/agent_output.schema.json` |
+| Eight agents (7 + Code Auditor) with responsibilities and I/O contracts | `02` §1, `12`, `schemas/agent_output.schema.json` |
 | Every tool has a documented schema | `03`, `schemas/tools/*` |
 | Least-privilege permissions | `04` |
 | Orchestrator owns transitions; persistent state; resumable | `05` |

@@ -19,7 +19,8 @@
       "architect_evaluator": "read-only; denylist applies to every role",
       "developer": "read-only; denylist applies to every role",
       "qa_engineer": "read-only; denylist applies to every role",
-      "code_benchmark_reviewer": "read-only; denylist applies to every role"
+      "code_benchmark_reviewer": "read-only; denylist applies to every role",
+      "code_auditor": "read-only; denylist applies; pinned base SHA"
     },
     "other_principals": [
       "orchestrator"

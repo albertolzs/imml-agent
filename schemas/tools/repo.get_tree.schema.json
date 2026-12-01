@@ -19,7 +19,8 @@
       "architect_evaluator": "read-only; same ref rules as repo.get_metadata",
       "developer": "read-only; same ref rules as repo.get_metadata",
       "qa_engineer": "read-only; same ref rules as repo.get_metadata",
-      "code_benchmark_reviewer": "read-only; same ref rules as repo.get_metadata"
+      "code_benchmark_reviewer": "read-only; same ref rules as repo.get_metadata",
+      "code_auditor": "read-only; same ref rules as repo.get_metadata"
     },
     "other_principals": [
       "orchestrator"

@@ -19,7 +19,8 @@
       "architect_evaluator": "categories proposals+implementation: proposal_evaluation, decision_brief_gate1, implementation_plan",
       "developer": "categories implementation+development: dev_task_breakdown, implementation_report",
       "qa_engineer": "categories qa+benchmarks: qa_test_design, qa_test_suite_patch, qa_report, benchmark_manifest, benchmark_results, benchmark_baselines, missingness_masks",
-      "code_benchmark_reviewer": "category review: review_report, review_replay_result, decision_brief_gate2"
+      "code_benchmark_reviewer": "category review: review_report, review_replay_result, decision_brief_gate2",
+      "code_auditor": "category audit: audit_shard, code_audit_report"
     },
     "other_principals": [
       "orchestrator"

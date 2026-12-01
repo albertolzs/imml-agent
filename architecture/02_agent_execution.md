@@ -6,6 +6,7 @@
 
 | Agent | Responsibility | Modes | Input artifacts (pinned) | Output (schema_id) |
 |---|---|---|---|---|
+| Code Auditor | Audit the target library for defects, duplication, bottlenecks and improvements; advisory, read-only (`12`) | AUDIT (PLAN, ANALYZE_SHARD, SYNTHESIZE) | context, optional previous audit | `audit_shard`, `code_audit_report` |
 | Issue Triager | Discover, classify, prioritize issues; never modifies the tracker | DISCOVERY (parallel shards), ANALYSIS | context, `open_issues`, previous triage | `issue_shard`, `issue_triager_output` |
 | Literature Scout | Find/analyze papers; licensing, reproducibility, repo mapping | DISCOVERY (parallel), ANALYSIS (parallel per paper), SYNTHESIS | context, `issue_triage_report`, `existing_methods_catalog`, previous reports | `literature_candidates`, `paper_dossier`, `literature_scout_output` |
 | Feature Proposer | Turn needs + research into measurable proposals | IDEATION (also revision rounds / MODIFY revisions) | context, triage, literature report, catalog, roadmap, evaluator/human feedback | `feature_proposer_output` |
@@ -57,7 +58,8 @@ Failures return structured `orchestrator_validation.errors` fed back to the agen
 | Stage | Execution | Fan-out unit | Merge (deterministic code, no LLM) | Concurrency |
 |---|---|---|---|---|
 | Issue discovery | **Parallel** | Disjoint issue-number ranges (from `issues.list count_only`) | Union by issue number → `open_issues` | ≤ 4 shards |
-| Issue analysis | Sequential | single Triager call | – | 1 |
+| Code audit | **Parallel** (with issue discovery) | Module groups (≤ 15 files / 4000 lines) | Dedupe by `fingerprint` → `code_audit_report` | ≤ 6 shards |
+| Issue analysis | Sequential | single Triager call (also receives `code_audit_report`) | – | 1 |
 | Literature discovery | **Parallel** | (research question × provider group) | Dedupe by DOI/arXiv/title-hash → candidates | ≤ 4, per-provider token buckets |
 | Literature analysis | **Parallel** | one paper per call, top-N candidates (default 12) | Concatenate dossiers; then one sequential SYNTHESIS call → report | ≤ 4 |
 | Feature ideation | Sequential | single Proposer | – | 1 |
@@ -76,6 +78,7 @@ Parallel safety rules: tasks may run concurrently only if they read the same pin
 | Agent / mode | Wall-clock per attempt | Tool-call cap |
 |---|---|---|
 | Issue Triager discovery shard / analysis | 10 min / 20 min | 150 / 300 |
+| Code Auditor shard / synthesis | 20 min / 20 min | 200 / 100 |
 | Literature Scout discovery shard / paper analysis / synthesis | 20 min / 30 min / 20 min | 300 / 300 / 100 |
 | Feature Proposer | 30 min | 200 |
 | Architect/Evaluator | 40 min | 250 |
@@ -98,6 +101,7 @@ Heartbeats every 30 s extend nothing (no silent extension); a stalled loop is ca
 | QA/Test Engineer | 3 | only agent-attributable failures; infra failures tracked separately |
 | Reviewer | 2 | |
 | Issue Triager | 2 | **not specified in the requirements; default assumed (A-03)** |
+| Code Auditor | 2 | assumed (A-34); exhaustion does **not** suspend: sets `AUDIT_UNAVAILABLE` (`12` CA-3) |
 
 ### 5.2 Rules
 1. Counters live in `workflow_state.retry_counters` keyed by (component, scope_key); incremented by the orchestrator **before** the retry starts (so a crash cannot grant free attempts); exposure to agents is read-only.
@@ -131,6 +135,7 @@ A handoff = (producer output artifact ACCEPTED) → TransitionService → next s
 ```mermaid
 flowchart LR
     ORCH([Orchestrator + TransitionService])
+    CA[Code Auditor] -->|code_audit_report| IT
     IT[Issue Triager] -->|issue_triage_report| LS[Literature Scout]
     IT -->|issue_triage_report| FP[Feature Proposer]
     LS -->|literature_research_report| FP

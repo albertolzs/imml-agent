@@ -10,7 +10,7 @@ Inspection of `/home/alberto/PycharmProjects/imml_ai/imml-agent` found:
 
 | Item | Finding | Decision |
 |---|---|---|
-| `agents/*.md` (7 files) | Role prompts with expected input artifact names, step lists, **strict output schemas**, guardrails, completion criteria | **Preserved as authoritative role definitions.** Schemas are mirrored 1:1 in `schemas/agent_output.schema.json`; deviations are additive and itemized in `README.md` §Prompt amendments |
+| `agents/*.md` (7 original files + `code_auditor.md`, see `12`) | Role prompts with expected input artifact names, step lists, **strict output schemas**, guardrails, completion criteria | **Preserved as authoritative role definitions.** Schemas are mirrored 1:1 in `schemas/agent_output.schema.json`; deviations are additive and itemized in `README.md` §Prompt amendments |
 | `pyproject.toml` | Python ≥ 3.14; deps: `gitpython`, `langgraph`, `pydantic`, `pytest`, `python-dotenv`, `rich`, `typer` | Preserved. Pydantic = schema models; Typer/Rich = CLI; LangGraph = orchestration. **Gaps** (to add during implementation, not now): `psycopg[binary,pool]`, `langgraph-checkpoint-postgres`, `httpx`, `docker`, `cryptography` (Ed25519), `rfc8785`, `pyyaml`, `structlog`, `opentelemetry-*`, `jsonschema`; dev: `import-linter`, `pytest-asyncio`, `testcontainers`, `ruff`, `mypy`. `pytest` should move to a dev dependency group. Verify wheel availability for Python 3.14 |
 | `uv.lock` | Locked environment (langgraph, httpx, … present) | Preserved; `uv` is the package manager |
 | `src/imml_agent/`, `tests/`, `configs/`, `artifacts/` | Empty scaffolding directories already created | Preserved as layout roots (`10`) |
@@ -36,6 +36,7 @@ flowchart TB
     subgraph AgentPlane[Agent plane - untrusted]
         RUN[AgentRunner + LLMClient]
         A1[Issue Triager]:::a
+        A8[Code Auditor]:::a
         A2[Literature Scout]:::a
         A3[Feature Proposer]:::a
         A4[Architect/Evaluator]:::a
@@ -64,7 +65,7 @@ flowchart TB
     ORCH --> TS --> PG
     ORCH --> RUN
     RUN --> A1 & A2 & A3 & A4 & A5 & A6 & A7
-    A1 & A2 & A3 & A4 & A5 & A6 & A7 -- ToolRequest + capability token --> POL
+    A1 & A2 & A3 & A4 & A5 & A6 & A7 & A8 -- ToolRequest + capability token --> POL
     POL --> VAL --> AD_G & AD_F & AD_S & AD_A & AD_R & AD_AR
     POL --> AUD --> PG
     AD_AR --> FS
@@ -96,7 +97,7 @@ flowchart TB
 ## 4. Data and control flow (happy path)
 
 1. `workflows start` → T01: snapshot, protection self-check → `ISSUE_DISCOVERY`.
-2. Fan-out Issue Triager shards → merge → analysis → triage report.
+2. Fan-out Issue Triager shards and Code Auditor shards (parallel, advisory) → merge → analysis → triage report.
 3. Fan-out Literature Scouts (discovery, per-paper analysis) → synthesis → literature report.
 4. Feature Proposer → proposals (ids pre-allocated) → Evaluator + engine → plan + brief → **Gate 1** (interrupt).
 5. Human approves → Developer plans (branch), implements in sandbox, commits, pushes, opens **draft** PR.

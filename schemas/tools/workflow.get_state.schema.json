@@ -19,7 +19,8 @@
       "architect_evaluator": "own workflow only",
       "developer": "own workflow only",
       "qa_engineer": "own workflow only",
-      "code_benchmark_reviewer": "own workflow only"
+      "code_benchmark_reviewer": "own workflow only",
+      "code_auditor": "own workflow only"
     },
     "other_principals": [
       "orchestrator",

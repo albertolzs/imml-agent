@@ -12,6 +12,7 @@ artifacts/
     _shared/                    # workflow-scoped artifacts created before any proposal exists (assumption A-12)
       context/                  # repository snapshot + ingested project config (extension of the required layout)
       issues/
+      audit/                    # audit_shard, code_audit_report (Code Auditor; `12`)
       research/
       proposals/                # aggregate feature_proposals, proposal_evaluation
       approvals/                # failure_diagnostic, agent_transcript
@@ -66,6 +67,8 @@ artifacts/
 | `closed_issues` | issues | workflow | orchestrator — Optional closed-issue snapshot |
 | `issue_shard` | issues | workflow | IT — One parallel discovery shard |
 | `issue_triage_report` | issues | workflow | IT — Issue Triager final report |
+| `audit_shard` | audit | workflow | CA — One audit shard result |
+| `code_audit_report` | audit | workflow | CA — Code Auditor merged report; advisory input to the Triager |
 | `open_issues` | issues | workflow | orchestrator — Merged, normalized issue snapshot |
 | `pull_requests_snapshot` | issues | workflow | orchestrator — Optional existing PR snapshot |
 | `literature_candidates` | research | workflow | LS — Discovery shard: deduplicated candidate papers |

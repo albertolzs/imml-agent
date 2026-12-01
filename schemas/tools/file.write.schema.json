@@ -20,7 +20,8 @@
       "issue_triager": "scratch only",
       "literature_scout": "scratch only",
       "feature_proposer": "scratch only",
-      "architect_evaluator": "scratch only"
+      "architect_evaluator": "scratch only",
+      "code_auditor": "scratch only"
     },
     "other_principals": [],
     "default_deny": true,
