@@ -1,0 +1,1059 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://imml-agent.local/schemas/workflow_state.schema.json",
+  "title": "Canonical workflow state",
+  "description": "Single source of truth for one workflow, persisted in PostgreSQL (`workflows`) and mirrored (by reference only) into the LangGraph checkpoint. Mutated exclusively by the orchestrator's TransitionService.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "workflow_id",
+    "repository_id",
+    "state_version",
+    "current_state",
+    "current_stage",
+    "suspension",
+    "current_agent",
+    "current_invocation_id",
+    "proposal_ids",
+    "selected_proposal_id",
+    "retry_counters",
+    "approval_status",
+    "artifact_references",
+    "timestamps",
+    "execution_metadata",
+    "error_information"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "workflow_id": {
+      "$ref": "common.defs.schema.json#/$defs/WorkflowId"
+    },
+    "repository_id": {
+      "type": "string",
+      "pattern": "^(github|gitlab):[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+      "maxLength": 200,
+      "description": "`<forge>:<owner>/<name>`"
+    },
+    "state_version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Optimistic-concurrency counter; +1 on EVERY persisted change; transitions require compare-and-swap on it"
+    },
+    "current_state": {
+      "$ref": "common.defs.schema.json#/$defs/WorkflowState"
+    },
+    "current_stage": {
+      "type": "string",
+      "pattern": "^[A-Z_0-9]+(\\.[a-z_]+)?$",
+      "description": "`<STATE>` or `<STATE>.<substage>` (e.g. RESEARCH_DISCOVERY.fanout, TEST_EXECUTION.integrate_tests). Substage names come from the stage registry in 05_workflow_state_machine.md"
+    },
+    "suspension": {
+      "type": "object",
+      "properties": {
+        "is_suspended": {
+          "type": "boolean"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "HUMAN_DEFERRED",
+                "RETRY_EXHAUSTED",
+                "OPERATOR_PAUSE",
+                "TRANSIENT_INFRA_BACKOFF",
+                "RESOURCE_UNAVAILABLE",
+                "SECURITY_INCIDENT",
+                "TARGET_CONFLICT",
+                "BUDGET_EXCEEDED",
+                "INTEGRITY_VIOLATION"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "suspended_at": {
+          "anyOf": [
+            {
+              "$ref": "common.defs.schema.json#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "suspended_by": {
+          "anyOf": [
+            {
+              "$ref": "common.defs.schema.json#/$defs/Principal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "resume_state": {
+          "anyOf": [
+            {
+              "$ref": "common.defs.schema.json#/$defs/WorkflowState"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "awaiting": {
+          "type": "string",
+          "enum": [
+            "NONE",
+            "HUMAN",
+            "OPERATOR",
+            "TIMER"
+          ]
+        },
+        "auto_resume_at": {
+          "anyOf": [
+            {
+              "$ref": "common.defs.schema.json#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "diagnostic": {
+          "anyOf": [
+            {
+              "$ref": "common.defs.schema.json#/$defs/ArtifactRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "is_suspended",
+        "reason",
+        "suspended_at",
+        "resume_state",
+        "awaiting"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "is_suspended": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "reason": {
+                "type": "string"
+              },
+              "suspended_at": {
+                "type": "string"
+              },
+              "resume_state": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "is_suspended": {
+                "const": false
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "reason": {
+                "type": "null"
+              },
+              "awaiting": {
+                "const": "NONE"
+              }
+            }
+          }
+        }
+      ],
+      "description": "Orthogonal to current_state: suspension never changes current_state, so resumption restores exactly the same state, stage, counters and artifacts. Invariant: is_suspended => resume_state == current_state; reason, suspended_at non-null. Only TRANSIENT_INFRA_BACKOFF may set auto_resume_at; HUMAN_DEFERRED and RETRY_EXHAUSTED can only be cleared by an authenticated human."
+    },
+    "current_agent": {
+      "anyOf": [
+        {
+          "$ref": "common.defs.schema.json#/$defs/AgentRole"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "current_invocation_id": {
+      "anyOf": [
+        {
+          "$ref": "common.defs.schema.json#/$defs/Uuid"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "proposal_ids": {
+      "type": "array",
+      "items": {
+        "$ref": "common.defs.schema.json#/$defs/ProposalId"
+      },
+      "uniqueItems": true,
+      "maxItems": 50,
+      "description": "All proposal ids allocated in this workflow (append-only, unique)"
+    },
+    "proposal_status": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^prop-[0-9a-f]{8}$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ALLOCATED",
+              "PROPOSED",
+              "EVALUATED",
+              "SHORTLISTED",
+              "SELECTED",
+              "REJECTED_BY_EVALUATOR",
+              "REJECTED_BY_HUMAN",
+              "IMPLEMENTING",
+              "IMPLEMENTED",
+              "SUPERSEDED",
+              "ABANDONED"
+            ]
+          },
+          "latest_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "weighted_score": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rank": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rejection_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "status",
+          "latest_version"
+        ]
+      },
+      "description": "Per-proposal lifecycle summary keyed by proposal id (keys must be members of proposal_ids)"
+    },
+    "selected_proposal_id": {
+      "anyOf": [
+        {
+          "$ref": "common.defs.schema.json#/$defs/ProposalId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "retry_counters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "component": {
+            "type": "string",
+            "enum": [
+              "issue_triager",
+              "literature_scout",
+              "feature_proposer",
+              "architect_evaluator",
+              "developer",
+              "qa_engineer",
+              "code_benchmark_reviewer"
+            ]
+          },
+          "scope_key": {
+            "type": "string",
+            "pattern": "^(workflow|prop-[0-9a-f]{8})$",
+            "description": "`workflow` or a proposal id; counters are per (component, scope_key)"
+          },
+          "max_retries": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10,
+            "description": "Retries AFTER the first attempt; from configs/retries.yaml (IT 2*, LS 3, FP 2, AE 2, DEV 3, QA 3, REV 2)"
+          },
+          "retries_used": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "extensions_granted": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Human-granted extensions; hard cap 1 per counter"
+          },
+          "extension_size": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "exhausted": {
+            "type": "boolean"
+          },
+          "last_failure_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_failure_at": {
+            "anyOf": [
+              {
+                "$ref": "common.defs.schema.json#/$defs/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "component",
+          "scope_key",
+          "max_retries",
+          "retries_used",
+          "extensions_granted",
+          "exhausted"
+        ],
+        "description": "Bounded retry counter. Invariant: retries_used <= max_retries + extension_size; exhausted == (retries_used >= max_retries + extension_size)."
+      },
+      "description": "Unique by (component, scope_key)"
+    },
+    "approval_status": {
+      "type": "object",
+      "properties": {
+        "gate1": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "NOT_REQUESTED",
+                "PENDING",
+                "APPROVED",
+                "REJECTED",
+                "MODIFY_REQUESTED",
+                "DEFERRED",
+                "INVALIDATED",
+                "SUPERSEDED"
+              ]
+            },
+            "approval_id": {
+              "anyOf": [
+                {
+                  "$ref": "common.defs.schema.json#/$defs/Uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "decision_id": {
+              "anyOf": [
+                {
+                  "$ref": "common.defs.schema.json#/$defs/Uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "decided_at": {
+              "anyOf": [
+                {
+                  "$ref": "common.defs.schema.json#/$defs/Timestamp"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "artifact_bundle_sha256": {
+              "anyOf": [
+                {
+                  "$ref": "common.defs.schema.json#/$defs/Sha256"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "approved_head_sha": {
+              "anyOf": [
+                {
+                  "$ref": "common.defs.schema.json#/$defs/GitSha"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "cycle": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Number of requests issued for this gate in this workflow"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "approval_id",
+            "decision_id",
+            "cycle"
+          ]
+        },
+        "gate2": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "NOT_REQUESTED",
+                "PENDING",
+                "APPROVED",
+                "REJECTED",
+                "MODIFY_REQUESTED",
+                "DEFERRED",
+                "INVALIDATED",
+                "SUPERSEDED"
+              ]
+            },
+            "approval_id": {
+              "anyOf": [
+                {
+                  "$ref": "common.defs.schema.json#/$defs/Uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "decision_id": {
+              "anyOf": [
+                {
+                  "$ref": "common.defs.schema.json#/$defs/Uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "decided_at": {
+              "anyOf": [
+                {
+                  "$ref": "common.defs.schema.json#/$defs/Timestamp"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "artifact_bundle_sha256": {
+              "anyOf": [
+                {
+                  "$ref": "common.defs.schema.json#/$defs/Sha256"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "approved_head_sha": {
+              "anyOf": [
+                {
+                  "$ref": "common.defs.schema.json#/$defs/GitSha"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "cycle": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Number of requests issued for this gate in this workflow"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "approval_id",
+            "decision_id",
+            "cycle"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "gate1",
+        "gate2"
+      ],
+      "description": "Per-gate approval slot for the currently selected proposal. APPROVED slots are invalidated (status INVALIDATED) on MODIFY, head change, or artifact supersession."
+    },
+    "artifact_references": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z_]+(:prop-[0-9a-f]{8})?(:[a-z0-9_.-]+)?$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "$ref": "common.defs.schema.json#/$defs/ArtifactRef"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "ACCEPTED",
+              "SEALED",
+              "APPROVED",
+              "SUPERSEDED",
+              "REJECTED",
+              "INVALIDATED"
+            ]
+          },
+          "updated_at": {
+            "$ref": "common.defs.schema.json#/$defs/Timestamp"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "ref",
+          "status"
+        ]
+      },
+      "description": "Logical key -> latest pinned ArtifactRef. Key = `<artifact_type>` for workflow-scoped or `<artifact_type>:<proposal_id>[:<name>]` for proposal-scoped artifacts. Stores references only, never content."
+    },
+    "timestamps": {
+      "type": "object",
+      "properties": {
+        "created_at": {
+          "$ref": "common.defs.schema.json#/$defs/Timestamp"
+        },
+        "updated_at": {
+          "$ref": "common.defs.schema.json#/$defs/Timestamp"
+        },
+        "state_entered_at": {
+          "$ref": "common.defs.schema.json#/$defs/Timestamp"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "$ref": "common.defs.schema.json#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "completed_at": {
+          "anyOf": [
+            {
+              "$ref": "common.defs.schema.json#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_heartbeat_at": {
+          "anyOf": [
+            {
+              "$ref": "common.defs.schema.json#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "created_at",
+        "updated_at",
+        "state_entered_at",
+        "completed_at"
+      ],
+      "description": "All UTC. updated_at >= state_entered_at >= created_at; completed_at non-null iff current_state is terminal."
+    },
+    "execution_metadata": {
+      "type": "object",
+      "properties": {
+        "orchestrator_version": {
+          "type": "string"
+        },
+        "config_sha256": {
+          "$ref": "common.defs.schema.json#/$defs/Sha256"
+        },
+        "rubric_versions": {
+          "type": "object",
+          "properties": {
+            "proposal": {
+              "type": "string"
+            },
+            "review": {
+              "type": "string"
+            },
+            "benchmark": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "langgraph_thread_id": {
+          "$ref": "common.defs.schema.json#/$defs/WorkflowId"
+        },
+        "last_checkpoint_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "base_commit_sha": {
+          "anyOf": [
+            {
+              "$ref": "common.defs.schema.json#/$defs/GitSha"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "target_branch": {
+          "type": "string"
+        },
+        "feature_branch": {
+          "anyOf": [
+            {
+              "$ref": "common.defs.schema.json#/$defs/FeatureBranchName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "head_sha": {
+          "anyOf": [
+            {
+              "$ref": "common.defs.schema.json#/$defs/GitSha"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reviewed_head_sha": {
+          "anyOf": [
+            {
+              "$ref": "common.defs.schema.json#/$defs/GitSha"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pr": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "number": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "url": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "number",
+                "url"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "git_commit_shas": {
+          "type": "array",
+          "items": {
+            "$ref": "common.defs.schema.json#/$defs/GitSha"
+          },
+          "description": "Append-only copy of git_commits for this workflow"
+        },
+        "test_run_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "common.defs.schema.json#/$defs/Uuid"
+          }
+        },
+        "benchmark_run_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "common.defs.schema.json#/$defs/Uuid"
+          }
+        },
+        "sandbox_execution_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "common.defs.schema.json#/$defs/Uuid"
+          }
+        },
+        "repo_snapshot_id": {
+          "anyOf": [
+            {
+              "$ref": "common.defs.schema.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "parent_workflow_id": {
+          "anyOf": [
+            {
+              "$ref": "common.defs.schema.json#/$defs/WorkflowId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lease": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "holder": {
+                  "type": "string"
+                },
+                "fencing_token": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "expires_at": {
+                  "$ref": "common.defs.schema.json#/$defs/Timestamp"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "holder",
+                "fencing_token",
+                "expires_at"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "budgets": {
+          "type": "object",
+          "properties": {
+            "max_agent_invocations": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "agent_invocations_used": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "max_wall_clock_hours": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "max_cost_usd": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "cost_usd_used": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "max_agent_invocations",
+            "agent_invocations_used"
+          ]
+        },
+        "counters": {
+          "type": "object",
+          "properties": {
+            "tool_invocations": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "transitions": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "modify_cycles_gate1": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "modify_cycles_gate2": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "ideation_rounds": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "orchestrator_version",
+        "config_sha256",
+        "langgraph_thread_id",
+        "target_branch",
+        "budgets"
+      ],
+      "description": "Operational metadata. No secrets, no tokens."
+    },
+    "error_information": {
+      "type": "object",
+      "properties": {
+        "last_error": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "component": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                "retryable": {
+                  "type": "boolean"
+                },
+                "occurred_at": {
+                  "$ref": "common.defs.schema.json#/$defs/Timestamp"
+                },
+                "invocation_id": {
+                  "anyOf": [
+                    {
+                      "$ref": "common.defs.schema.json#/$defs/Uuid"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "diagnostic": {
+                  "anyOf": [
+                    {
+                      "$ref": "common.defs.schema.json#/$defs/ArtifactRef"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "component",
+                "message",
+                "retryable",
+                "occurred_at"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "terminal_reason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 500
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "last_error",
+        "error_count",
+        "terminal_reason"
+      ],
+      "description": "Invariant: current_state == FAILED => terminal_reason non-null."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "current_state": {
+            "enum": [
+              "COMPLETED",
+              "REJECTED",
+              "FAILED",
+              "CANCELLED"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "timestamps": {
+            "properties": {
+              "completed_at": {
+                "type": "string"
+              }
+            }
+          },
+          "current_agent": {
+            "type": "null"
+          },
+          "suspension": {
+            "properties": {
+              "is_suspended": {
+                "const": false
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "current_state": {
+            "enum": [
+              "HUMAN_APPROVAL_1",
+              "HUMAN_APPROVAL_2",
+              "PR_READY",
+              "MERGED",
+              "COMPLETED"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "current_agent": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "current_state": {
+            "enum": [
+              "IMPLEMENTATION_PLANNING",
+              "DEVELOPMENT",
+              "TEST_DESIGN",
+              "TEST_EXECUTION",
+              "IMPLEMENTATION_REVIEW",
+              "HUMAN_APPROVAL_2",
+              "PR_READY",
+              "MERGED",
+              "COMPLETED"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "selected_proposal_id": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  ]
+}

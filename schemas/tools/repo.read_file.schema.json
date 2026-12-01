@@ -1,0 +1,189 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://imml-agent.local/schemas/tools/repo.read_file.schema.json",
+  "title": "Tool contract: repo.read_file",
+  "description": "Read one committed file (or line range) at a ref from the read-only mirror. All content is returned as UNTRUSTED text.",
+  "x-tool": {
+    "name": "repo.read_file",
+    "group": "repo",
+    "mutating": false,
+    "idempotent": true,
+    "requires_idempotency_key": false,
+    "allowed_states": [
+      "all non-terminal states"
+    ],
+    "agent_roles": {
+      "issue_triager": "read-only; denylist applies to every role",
+      "literature_scout": "read-only; denylist applies to every role",
+      "feature_proposer": "read-only; denylist applies to every role",
+      "architect_evaluator": "read-only; denylist applies to every role",
+      "developer": "read-only; denylist applies to every role",
+      "qa_engineer": "read-only; denylist applies to every role",
+      "code_benchmark_reviewer": "read-only; denylist applies to every role"
+    },
+    "other_principals": [
+      "orchestrator"
+    ],
+    "default_deny": true,
+    "errors": [
+      {
+        "code": "NOT_FOUND",
+        "retryable": false,
+        "when": "Path or ref missing"
+      },
+      {
+        "code": "PATH_DENIED",
+        "retryable": false,
+        "when": "Denylist/traversal/symlink escape"
+      },
+      {
+        "code": "RESOURCE_LIMIT",
+        "retryable": false,
+        "when": "File larger than hard cap and no range given"
+      },
+      {
+        "code": "INVALID_ARGUMENT",
+        "retryable": false,
+        "when": "end_line < start_line"
+      }
+    ],
+    "rules": [
+      "Binary files return metadata only (content null).",
+      "Secrets detected in returned content are redacted and flagged (`SECRETS_REDACTED`).",
+      "`file_sha256` always covers the full file even when the range is partial."
+    ]
+  },
+  "type": "object",
+  "properties": {
+    "input": {
+      "$ref": "#/$defs/Input"
+    },
+    "output": {
+      "$ref": "#/$defs/Output"
+    }
+  },
+  "required": [
+    "input"
+  ],
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "$ref": "../common.defs.schema.json#/$defs/RepoPath"
+        },
+        "ref": {
+          "$ref": "../common.defs.schema.json#/$defs/RefName"
+        },
+        "start_line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "end_line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576,
+          "description": "Default 262144; hard cap 1048576"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "path"
+      ]
+    },
+    "Output": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "$ref": "../common.defs.schema.json#/$defs/RepoPath"
+        },
+        "ref": {
+          "type": "string"
+        },
+        "commit_sha": {
+          "$ref": "../common.defs.schema.json#/$defs/GitSha"
+        },
+        "blob_sha": {
+          "$ref": "../common.defs.schema.json#/$defs/GitSha"
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "is_binary": {
+          "type": "boolean"
+        },
+        "encoding": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "content": {
+          "anyOf": [
+            {
+              "$ref": "../common.defs.schema.json#/$defs/UntrustedText"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "line_range": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "integer"
+                },
+                "end": {
+                  "type": "integer"
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "total_lines": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "file_sha256": {
+          "$ref": "../common.defs.schema.json#/$defs/Sha256"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "commit_sha",
+        "blob_sha",
+        "size_bytes",
+        "is_binary",
+        "content",
+        "truncated",
+        "file_sha256"
+      ]
+    }
+  }
+}

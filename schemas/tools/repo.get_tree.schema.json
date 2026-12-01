@@ -1,0 +1,205 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://imml-agent.local/schemas/tools/repo.get_tree.schema.json",
+  "title": "Tool contract: repo.get_tree",
+  "description": "List the repository file tree at a ref so agents can locate modules without guessing paths.",
+  "x-tool": {
+    "name": "repo.get_tree",
+    "group": "repo",
+    "mutating": false,
+    "idempotent": true,
+    "requires_idempotency_key": false,
+    "allowed_states": [
+      "all non-terminal states"
+    ],
+    "agent_roles": {
+      "issue_triager": "read-only; same ref rules as repo.get_metadata",
+      "literature_scout": "read-only; same ref rules as repo.get_metadata",
+      "feature_proposer": "read-only; same ref rules as repo.get_metadata",
+      "architect_evaluator": "read-only; same ref rules as repo.get_metadata",
+      "developer": "read-only; same ref rules as repo.get_metadata",
+      "qa_engineer": "read-only; same ref rules as repo.get_metadata",
+      "code_benchmark_reviewer": "read-only; same ref rules as repo.get_metadata"
+    },
+    "other_principals": [
+      "orchestrator"
+    ],
+    "default_deny": true,
+    "errors": [
+      {
+        "code": "NOT_FOUND",
+        "retryable": false,
+        "when": "Ref or path missing"
+      },
+      {
+        "code": "PATH_DENIED",
+        "retryable": false,
+        "when": "Path matches denylist (.git/**, secret patterns)"
+      },
+      {
+        "code": "PERMISSION_DENIED",
+        "retryable": false,
+        "when": "Not permitted"
+      },
+      {
+        "code": "INVALID_ARGUMENT",
+        "retryable": false,
+        "when": "Bad parameter"
+      }
+    ],
+    "rules": [
+      "Symlinks and submodules are listed but never traversed.",
+      "Denylisted entries are omitted and counted in warnings, not revealed."
+    ]
+  },
+  "type": "object",
+  "properties": {
+    "input": {
+      "$ref": "#/$defs/Input"
+    },
+    "output": {
+      "$ref": "#/$defs/Output"
+    }
+  },
+  "required": [
+    "input"
+  ],
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "$ref": "../common.defs.schema.json#/$defs/RefName"
+        },
+        "path": {
+          "$ref": "../common.defs.schema.json#/$defs/RepoPath",
+          "description": "Directory to list; default repository root"
+        },
+        "recursive": {
+          "type": "boolean",
+          "description": "Default false"
+        },
+        "max_depth": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "description": "Only with recursive; default 4"
+        },
+        "glob": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Optional glob filter, e.g. **/*.py"
+        },
+        "include_sizes": {
+          "type": "boolean",
+          "description": "Default true"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5000,
+          "description": "Default 1000"
+        },
+        "cursor": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Output": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "type": "string"
+        },
+        "commit_sha": {
+          "$ref": "../common.defs.schema.json#/$defs/GitSha"
+        },
+        "tree_sha": {
+          "$ref": "../common.defs.schema.json#/$defs/GitSha"
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "$ref": "../common.defs.schema.json#/$defs/RepoPath"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "file",
+                  "dir",
+                  "symlink",
+                  "submodule"
+                ]
+              },
+              "mode": {
+                "type": "string"
+              },
+              "size_bytes": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "blob_sha": {
+                "anyOf": [
+                  {
+                    "$ref": "../common.defs.schema.json#/$defs/GitSha"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "symlink_target": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "description": "Never followed"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Never followed"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "type"
+            ]
+          }
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "ref",
+        "commit_sha",
+        "entries",
+        "truncated"
+      ]
+    }
+  }
+}

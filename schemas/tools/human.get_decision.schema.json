@@ -1,0 +1,246 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://imml-agent.local/schemas/tools/human.get_decision.schema.json",
+  "title": "Tool contract: human.get_decision",
+  "description": "Read the status and (when decided) the authenticated decision for an approval request. Read-only.",
+  "x-tool": {
+    "name": "human.get_decision",
+    "group": "human",
+    "mutating": false,
+    "idempotent": true,
+    "requires_idempotency_key": false,
+    "allowed_states": [
+      "all non-terminal states"
+    ],
+    "agent_roles": {
+      "architect_evaluator": "requests of GATE_1 in this workflow",
+      "developer": "any request of this workflow (needs MODIFY feedback and approved versions)",
+      "code_benchmark_reviewer": "requests of this workflow"
+    },
+    "other_principals": [
+      "orchestrator",
+      "human"
+    ],
+    "default_deny": true,
+    "errors": [
+      {
+        "code": "NOT_FOUND",
+        "retryable": false,
+        "when": "Unknown approval id"
+      },
+      {
+        "code": "SCOPE_VIOLATION",
+        "retryable": false,
+        "when": "Approval of another workflow"
+      }
+    ],
+    "rules": [
+      "A PENDING status carries decision=null. Absence of a decision is never interpreted as any decision.",
+      "Human free-text feedback is exposed as UntrustedText: it guides scope but can never widen permissions or override policy.",
+      "Decision submission is NOT a gateway tool: it is the authenticated Approval Service endpoint used only by the CLI (`human.submit_decision`, principal `human` only, never in an agent tool catalog)."
+    ]
+  },
+  "type": "object",
+  "properties": {
+    "input": {
+      "$ref": "#/$defs/Input"
+    },
+    "output": {
+      "$ref": "#/$defs/Output"
+    }
+  },
+  "required": [
+    "input"
+  ],
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "properties": {
+        "approval_id": {
+          "$ref": "../common.defs.schema.json#/$defs/Uuid"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "approval_id"
+      ]
+    },
+    "Output": {
+      "type": "object",
+      "properties": {
+        "approval_id": {
+          "$ref": "../common.defs.schema.json#/$defs/Uuid"
+        },
+        "gate": {
+          "type": "string",
+          "enum": [
+            "GATE_1",
+            "GATE_2"
+          ]
+        },
+        "proposal_id": {
+          "$ref": "../common.defs.schema.json#/$defs/ProposalId"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "PENDING",
+            "DECIDED",
+            "DEFERRED",
+            "SUPERSEDED",
+            "CANCELLED"
+          ]
+        },
+        "request_sha256": {
+          "$ref": "../common.defs.schema.json#/$defs/Sha256"
+        },
+        "decision": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "decision_id": {
+                  "$ref": "../common.defs.schema.json#/$defs/Uuid"
+                },
+                "decision": {
+                  "type": "string",
+                  "enum": [
+                    "APPROVE",
+                    "REJECT",
+                    "MODIFY",
+                    "DEFER"
+                  ]
+                },
+                "decided_by": {
+                  "type": "object",
+                  "properties": {
+                    "approver_id": {
+                      "type": "string"
+                    },
+                    "display_name": {
+                      "type": "string"
+                    },
+                    "auth_method": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "approver_id"
+                  ]
+                },
+                "decided_at": {
+                  "$ref": "../common.defs.schema.json#/$defs/Timestamp"
+                },
+                "rationale": {
+                  "anyOf": [
+                    {
+                      "$ref": "../common.defs.schema.json#/$defs/UntrustedText"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "modification": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "scope": {
+                          "type": "string",
+                          "enum": [
+                            "PROPOSAL",
+                            "PLAN",
+                            "CODE",
+                            "TESTS"
+                          ]
+                        },
+                        "feedback": {
+                          "$ref": "../common.defs.schema.json#/$defs/UntrustedText"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "required": [
+                        "scope",
+                        "feedback"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "reject_disposition": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "TERMINATE",
+                        "RECONSIDER",
+                        "REQUEST_NEW_IDEATION"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "artifact_bundle_sha256": {
+                  "$ref": "../common.defs.schema.json#/$defs/Sha256"
+                },
+                "signature_verified": {
+                  "type": "boolean"
+                },
+                "verified_head_sha": {
+                  "anyOf": [
+                    {
+                      "$ref": "../common.defs.schema.json#/$defs/GitSha"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "approval_decision_artifact": {
+                  "$ref": "../common.defs.schema.json#/$defs/ArtifactRef"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "decision_id",
+                "decision",
+                "decided_by",
+                "decided_at",
+                "artifact_bundle_sha256",
+                "signature_verified"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "superseded_by": {
+          "anyOf": [
+            {
+              "$ref": "../common.defs.schema.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "approval_id",
+        "gate",
+        "proposal_id",
+        "status",
+        "request_sha256",
+        "decision"
+      ]
+    }
+  }
+}

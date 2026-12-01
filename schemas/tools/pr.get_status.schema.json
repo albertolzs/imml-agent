@@ -1,0 +1,348 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://imml-agent.local/schemas/tools/pr.get_status.schema.json",
+  "title": "Tool contract: pr.get_status",
+  "description": "Inspect a pull request: state, head/base SHA, mergeability, CI checks, review decisions, merge/close actor, and provenance validity.",
+  "x-tool": {
+    "name": "pr.get_status",
+    "group": "forge",
+    "mutating": false,
+    "idempotent": true,
+    "requires_idempotency_key": false,
+    "allowed_states": [
+      "DEVELOPMENT",
+      "TEST_DESIGN",
+      "TEST_EXECUTION",
+      "IMPLEMENTATION_REVIEW",
+      "HUMAN_APPROVAL_2",
+      "PR_READY",
+      "MERGED"
+    ],
+    "agent_roles": {
+      "developer": "PR of own proposal",
+      "qa_engineer": "PR of own proposal",
+      "code_benchmark_reviewer": "PR of own proposal"
+    },
+    "other_principals": [
+      "orchestrator",
+      "human"
+    ],
+    "default_deny": true,
+    "errors": [
+      {
+        "code": "NOT_FOUND",
+        "retryable": false,
+        "when": "No such PR"
+      },
+      {
+        "code": "SCOPE_VIOLATION",
+        "retryable": false,
+        "when": "PR belongs to another workflow"
+      },
+      {
+        "code": "UPSTREAM_UNAVAILABLE",
+        "retryable": true,
+        "when": "Forge unavailable"
+      },
+      {
+        "code": "RATE_LIMITED",
+        "retryable": true,
+        "when": "Rate limited"
+      }
+    ],
+    "rules": [
+      "Fresh read (no cache) when called by the orchestrator for Gate 2 verification and PR watching.",
+      "There is no merge, close, reopen, review, comment or label tool for any agent."
+    ]
+  },
+  "type": "object",
+  "properties": {
+    "input": {
+      "$ref": "#/$defs/Input"
+    },
+    "output": {
+      "$ref": "#/$defs/Output"
+    }
+  },
+  "required": [
+    "input"
+  ],
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "properties": {
+        "pr_number": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "proposal_id": {
+          "$ref": "../common.defs.schema.json#/$defs/ProposalId"
+        },
+        "include_checks": {
+          "type": "boolean",
+          "description": "Default true"
+        },
+        "include_commits": {
+          "type": "boolean",
+          "description": "Default false"
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "pr_number"
+          ]
+        },
+        {
+          "required": [
+            "proposal_id"
+          ]
+        }
+      ]
+    },
+    "Output": {
+      "type": "object",
+      "properties": {
+        "pr_number": {
+          "type": "integer"
+        },
+        "url": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "OPEN",
+            "CLOSED",
+            "MERGED"
+          ]
+        },
+        "draft": {
+          "type": "boolean"
+        },
+        "head_sha": {
+          "$ref": "../common.defs.schema.json#/$defs/GitSha"
+        },
+        "head_branch": {
+          "type": "string"
+        },
+        "base_branch": {
+          "type": "string"
+        },
+        "base_sha": {
+          "$ref": "../common.defs.schema.json#/$defs/GitSha"
+        },
+        "mergeable": {
+          "type": "string",
+          "enum": [
+            "MERGEABLE",
+            "CONFLICTING",
+            "UNKNOWN"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "QUEUED",
+                  "IN_PROGRESS",
+                  "COMPLETED"
+                ]
+              },
+              "conclusion": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "SUCCESS",
+                      "FAILURE",
+                      "NEUTRAL",
+                      "CANCELLED",
+                      "SKIPPED",
+                      "TIMED_OUT",
+                      "ACTION_REQUIRED"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "required": {
+                "type": "boolean"
+              },
+              "url": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "status"
+            ]
+          }
+        },
+        "required_checks_passed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reviews": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "reviewer_login": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "APPROVED",
+                  "CHANGES_REQUESTED",
+                  "COMMENTED",
+                  "DISMISSED",
+                  "PENDING"
+                ]
+              },
+              "commit_sha": {
+                "$ref": "../common.defs.schema.json#/$defs/GitSha"
+              },
+              "is_agent_identity": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "reviewer_login",
+              "state"
+            ]
+          }
+        },
+        "provenance_valid": {
+          "type": "boolean"
+        },
+        "proposal_id": {
+          "anyOf": [
+            {
+              "$ref": "../common.defs.schema.json#/$defs/ProposalId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "merged": {
+          "type": "object",
+          "properties": {
+            "merged_by_login": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "merged_by_is_agent_identity": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "merge_commit_sha": {
+              "anyOf": [
+                {
+                  "$ref": "../common.defs.schema.json#/$defs/GitSha"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "merged_head_sha": {
+              "anyOf": [
+                {
+                  "$ref": "../common.defs.schema.json#/$defs/GitSha"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "merged_at": {
+              "anyOf": [
+                {
+                  "$ref": "../common.defs.schema.json#/$defs/Timestamp"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "closed_by_login": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "commits": {
+          "type": "array",
+          "items": {
+            "$ref": "../common.defs.schema.json#/$defs/GitSha"
+          }
+        },
+        "updated_at": {
+          "$ref": "../common.defs.schema.json#/$defs/Timestamp"
+        },
+        "retrieved_at": {
+          "$ref": "../common.defs.schema.json#/$defs/Timestamp"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "pr_number",
+        "url",
+        "state",
+        "draft",
+        "head_sha",
+        "base_branch",
+        "mergeable",
+        "provenance_valid",
+        "retrieved_at"
+      ]
+    }
+  }
+}

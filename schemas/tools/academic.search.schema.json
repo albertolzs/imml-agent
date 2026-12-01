@@ -1,0 +1,206 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://imml-agent.local/schemas/tools/academic.search.schema.json",
+  "title": "Tool contract: academic.search",
+  "description": "Search one or more academic providers in parallel, normalize results to one Paper schema, deduplicate across providers (DOI > arXiv id > provider ids > normalized title+first author+year) and report per-provider status.",
+  "x-tool": {
+    "name": "academic.search",
+    "group": "academic",
+    "mutating": false,
+    "idempotent": true,
+    "requires_idempotency_key": false,
+    "allowed_states": [
+      "RESEARCH_DISCOVERY",
+      "RESEARCH_ANALYSIS"
+    ],
+    "agent_roles": {
+      "literature_scout": "all providers; request budget per invocation (default 300 provider calls)"
+    },
+    "other_principals": [
+      "orchestrator"
+    ],
+    "default_deny": true,
+    "errors": [
+      {
+        "code": "INVALID_ARGUMENT",
+        "retryable": false,
+        "when": "Unknown provider, year_from > year_to"
+      },
+      {
+        "code": "UPSTREAM_UNAVAILABLE",
+        "retryable": true,
+        "when": "ALL providers unavailable (single-provider failures are reported in provider_status, not as an error)"
+      },
+      {
+        "code": "RATE_LIMITED",
+        "retryable": true,
+        "when": "All providers rate-limited"
+      },
+      {
+        "code": "RESOURCE_LIMIT",
+        "retryable": false,
+        "when": "Invocation request budget exhausted"
+      }
+    ],
+    "rules": [
+      "Provider failure never fails the call; it degrades `complete` and yields a ProviderStatus.",
+      "Responses are cached (default 24 h) keyed by provider+normalized request; cache hits keep the ORIGINAL retrieval timestamp and set from_cache.",
+      "Raw provider payloads are stored as `provider_raw_response` artifacts by the gateway (provenance).",
+      "Only the configured provider base URLs are ever contacted (SSRF-safe): there is no arbitrary-URL fetch.",
+      "All titles/abstracts are untrusted text."
+    ]
+  },
+  "type": "object",
+  "properties": {
+    "input": {
+      "$ref": "#/$defs/Input"
+    },
+    "output": {
+      "$ref": "#/$defs/Output"
+    }
+  },
+  "required": [
+    "input"
+  ],
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 500,
+          "description": "Free-text or provider-neutral boolean query"
+        },
+        "providers": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "arxiv",
+              "semantic_scholar",
+              "openalex",
+              "crossref",
+              "papers_with_code",
+              "pubmed",
+              "openreview"
+            ]
+          },
+          "uniqueItems": true,
+          "minItems": 1,
+          "description": "Providers to query; default = all enabled in config"
+        },
+        "year_from": {
+          "type": "integer",
+          "minimum": 1900,
+          "maximum": 2100
+        },
+        "year_to": {
+          "type": "integer",
+          "minimum": 1900,
+          "maximum": 2100
+        },
+        "publication_types": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "JOURNAL_ARTICLE",
+              "CONFERENCE_PAPER",
+              "PREPRINT",
+              "BOOK_CHAPTER",
+              "DATASET"
+            ]
+          }
+        },
+        "open_access_only": {
+          "type": "boolean"
+        },
+        "has_code": {
+          "type": "boolean",
+          "description": "Prefer/require items with reported implementations (best effort)"
+        },
+        "venues": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "maxItems": 20
+        },
+        "sort": {
+          "type": "string",
+          "enum": [
+            "relevance",
+            "date_desc",
+            "citations_desc"
+          ]
+        },
+        "limit_per_provider": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50,
+          "description": "Default 25"
+        },
+        "cursor": {
+          "type": "string",
+          "description": "Opaque multi-provider cursor"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "query"
+      ]
+    },
+    "Output": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string"
+        },
+        "results": {
+          "type": "array",
+          "items": {
+            "$ref": "../common.defs.schema.json#/$defs/Paper"
+          }
+        },
+        "provider_status": {
+          "type": "array",
+          "items": {
+            "$ref": "../common.defs.schema.json#/$defs/ProviderStatus"
+          }
+        },
+        "deduplicated_from": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Number of raw hits merged away"
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "False if any provider was unavailable/partial; the Scout must record incomplete search coverage"
+        },
+        "retrieved_at": {
+          "$ref": "../common.defs.schema.json#/$defs/Timestamp"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "query",
+        "results",
+        "provider_status",
+        "complete",
+        "retrieved_at"
+      ]
+    }
+  }
+}

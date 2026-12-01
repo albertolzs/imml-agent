@@ -1,0 +1,172 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://imml-agent.local/schemas/tools/git.create_branch.schema.json",
+  "title": "Tool contract: git.create_branch",
+  "description": "Create the isolated feature branch and managed worktree for the approved proposal. The only way an agent can obtain a writable repository checkout.",
+  "x-tool": {
+    "name": "git.create_branch",
+    "group": "git",
+    "mutating": true,
+    "idempotent": true,
+    "requires_idempotency_key": true,
+    "allowed_states": [
+      "IMPLEMENTATION_PLANNING"
+    ],
+    "agent_roles": {
+      "developer": "sole holder; only for `selected_proposal_id` with a valid Gate 1 approval"
+    },
+    "other_principals": [],
+    "default_deny": true,
+    "errors": [
+      {
+        "code": "INVALID_BRANCH_NAME",
+        "retryable": false,
+        "when": "Name violates the regex / length / reserved-prefix rules"
+      },
+      {
+        "code": "BRANCH_PROTECTED",
+        "retryable": false,
+        "when": "Computed name equals or shadows a protected branch pattern"
+      },
+      {
+        "code": "BRANCH_EXISTS",
+        "retryable": false,
+        "when": "Name exists with a different base or different proposal"
+      },
+      {
+        "code": "PROPOSAL_NOT_APPROVED",
+        "retryable": false,
+        "when": "proposal_id != selected_proposal_id or Gate 1 not APPROVED/valid"
+      },
+      {
+        "code": "STATE_NOT_ALLOWED",
+        "retryable": false,
+        "when": "Workflow not in IMPLEMENTATION_PLANNING"
+      },
+      {
+        "code": "STALE_REFERENCE",
+        "retryable": false,
+        "when": "base_ref not ancestor of target tip"
+      }
+    ],
+    "rules": [
+      "Branch name = `feature/<proposal_id>-<short_description>`; regex in `FeatureBranchName`; max 80 chars; reserved: main, master, develop, release/*, hotfix/*, gh-pages and any configured protected pattern.",
+      "Creates a `git worktree` from the mirror under `workspace_root/<workflow_id>/<proposal_id>`; the operator's checkout is untouched.",
+      "Records an `original_state_snapshot` (refs + HEAD SHAs of target and default branch) before creating anything.",
+      "Git hooks are disabled for the worktree (core.hooksPath=/dev/null); LFS smudge and submodule recursion are off."
+    ]
+  },
+  "type": "object",
+  "properties": {
+    "input": {
+      "$ref": "#/$defs/Input"
+    },
+    "output": {
+      "$ref": "#/$defs/Output"
+    }
+  },
+  "required": [
+    "input"
+  ],
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "properties": {
+        "proposal_id": {
+          "$ref": "../common.defs.schema.json#/$defs/ProposalId"
+        },
+        "short_description": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+){0,5}$",
+          "maxLength": 50,
+          "description": "kebab-case, 1-6 words"
+        },
+        "base_ref": {
+          "$ref": "../common.defs.schema.json#/$defs/RefName",
+          "description": "Default: workflow base_commit_sha. Must be an ancestor-or-equal of the target tip."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "proposal_id",
+        "short_description"
+      ]
+    },
+    "Output": {
+      "type": "object",
+      "properties": {
+        "branch": {
+          "$ref": "../common.defs.schema.json#/$defs/FeatureBranchName"
+        },
+        "base_sha": {
+          "$ref": "../common.defs.schema.json#/$defs/GitSha"
+        },
+        "target_branch": {
+          "type": "string"
+        },
+        "target_tip_sha": {
+          "$ref": "../common.defs.schema.json#/$defs/GitSha"
+        },
+        "worktree_id": {
+          "$ref": "../common.defs.schema.json#/$defs/Uuid"
+        },
+        "created": {
+          "type": "boolean",
+          "description": "False when an identical branch already existed (idempotent replay)"
+        },
+        "protected_name_check": {
+          "type": "boolean"
+        },
+        "conflicts_with_target": {
+          "type": "object",
+          "properties": {
+            "checked": {
+              "type": "boolean"
+            },
+            "target_branch": {
+              "type": "string"
+            },
+            "target_tip_sha": {
+              "$ref": "../common.defs.schema.json#/$defs/GitSha"
+            },
+            "has_conflicts": {
+              "type": "boolean"
+            },
+            "conflicting_files": {
+              "type": "array",
+              "items": {
+                "$ref": "../common.defs.schema.json#/$defs/RepoPath"
+              }
+            },
+            "ahead": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "behind": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "checked",
+            "has_conflicts"
+          ],
+          "description": "Result of a dry-run merge (git merge-tree --write-tree) against the CURRENT target tip; never modifies any ref"
+        },
+        "original_state_snapshot_id": {
+          "$ref": "../common.defs.schema.json#/$defs/Uuid"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "branch",
+        "base_sha",
+        "target_branch",
+        "target_tip_sha",
+        "worktree_id",
+        "created"
+      ]
+    }
+  }
+}

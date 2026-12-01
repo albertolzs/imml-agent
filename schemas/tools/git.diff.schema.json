@@ -1,0 +1,321 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://imml-agent.local/schemas/tools/git.diff.schema.json",
+  "title": "Tool contract: git.diff",
+  "description": "Return the diff between the feature branch and a base, with statistics and a dry-run conflict check against the current target tip.",
+  "x-tool": {
+    "name": "git.diff",
+    "group": "git",
+    "mutating": false,
+    "idempotent": true,
+    "requires_idempotency_key": false,
+    "allowed_states": [
+      "IMPLEMENTATION_PLANNING",
+      "DEVELOPMENT",
+      "TEST_EXECUTION (substage INTEGRATE_TESTS only)",
+      "TEST_DESIGN",
+      "TEST_EXECUTION",
+      "IMPLEMENTATION_REVIEW"
+    ],
+    "agent_roles": {
+      "developer": "own proposal branch",
+      "qa_engineer": "read-only, own proposal branch",
+      "code_benchmark_reviewer": "read-only, own proposal branch"
+    },
+    "other_principals": [
+      "orchestrator",
+      "human"
+    ],
+    "default_deny": true,
+    "errors": [
+      {
+        "code": "NOT_FOUND",
+        "retryable": false,
+        "when": "Branch missing"
+      },
+      {
+        "code": "SCOPE_VIOLATION",
+        "retryable": false,
+        "when": "Branch belongs to another proposal"
+      },
+      {
+        "code": "INVALID_ARGUMENT",
+        "retryable": false,
+        "when": "Bad parameter"
+      },
+      {
+        "code": "RESOURCE_LIMIT",
+        "retryable": false,
+        "when": "Patch above hard cap (stat still returned)"
+      }
+    ],
+    "rules": [
+      "`patch_sha256` and `head_sha` are always computed over the full patch, even if the returned patch is truncated.",
+      "`test_weakening_flags` feed Reviewer quality gate QG-11."
+    ]
+  },
+  "type": "object",
+  "properties": {
+    "input": {
+      "$ref": "#/$defs/Input"
+    },
+    "output": {
+      "$ref": "#/$defs/Output"
+    }
+  },
+  "required": [
+    "input"
+  ],
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "properties": {
+        "branch": {
+          "$ref": "../common.defs.schema.json#/$defs/FeatureBranchName",
+          "description": "Default: the workflow's feature branch"
+        },
+        "base": {
+          "type": "string",
+          "enum": [
+            "merge_base",
+            "target_tip",
+            "approved_base"
+          ],
+          "description": "Default merge_base. approved_base = workflow base_commit_sha"
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "$ref": "../common.defs.schema.json#/$defs/RepoPath"
+          },
+          "maxItems": 200
+        },
+        "format": {
+          "type": "string",
+          "enum": [
+            "stat",
+            "name_status",
+            "patch",
+            "all"
+          ],
+          "description": "Default all"
+        },
+        "context_lines": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20
+        },
+        "max_patch_bytes": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 4194304,
+          "description": "Default 524288; cap 4194304"
+        },
+        "save_as_artifact": {
+          "type": "boolean",
+          "description": "If true the full, untruncated patch is stored as artifact git_diff_patch bound to head_sha (DEV/QA/REV may set; written by the gateway, not the caller)"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Output": {
+      "type": "object",
+      "properties": {
+        "branch": {
+          "type": "string"
+        },
+        "base_sha": {
+          "$ref": "../common.defs.schema.json#/$defs/GitSha"
+        },
+        "head_sha": {
+          "$ref": "../common.defs.schema.json#/$defs/GitSha"
+        },
+        "merge_base_sha": {
+          "$ref": "../common.defs.schema.json#/$defs/GitSha"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "$ref": "../common.defs.schema.json#/$defs/RepoPath"
+              },
+              "old_path": {
+                "anyOf": [
+                  {
+                    "$ref": "../common.defs.schema.json#/$defs/RepoPath"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "A",
+                  "M",
+                  "D",
+                  "R",
+                  "C",
+                  "T"
+                ]
+              },
+              "additions": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "deletions": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "binary": {
+                "type": "boolean"
+              },
+              "is_test_path": {
+                "type": "boolean"
+              },
+              "outside_plan_scope": {
+                "type": "boolean",
+                "description": "True if path not covered by approved plan target files/modules"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "status",
+              "additions",
+              "deletions",
+              "binary"
+            ]
+          }
+        },
+        "stats": {
+          "type": "object",
+          "properties": {
+            "files_changed": {
+              "type": "integer"
+            },
+            "insertions": {
+              "type": "integer"
+            },
+            "deletions": {
+              "type": "integer"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "files_changed",
+            "insertions",
+            "deletions"
+          ]
+        },
+        "patch": {
+          "anyOf": [
+            {
+              "$ref": "../common.defs.schema.json#/$defs/UntrustedText"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "patch_truncated": {
+          "type": "boolean"
+        },
+        "patch_sha256": {
+          "$ref": "../common.defs.schema.json#/$defs/Sha256"
+        },
+        "patch_artifact": {
+          "anyOf": [
+            {
+              "$ref": "../common.defs.schema.json#/$defs/ArtifactRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "test_weakening_flags": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "$ref": "../common.defs.schema.json#/$defs/RepoPath"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "TEST_FILE_DELETED",
+                  "ASSERTION_REMOVED",
+                  "TEST_SKIPPED_ADDED",
+                  "XFAIL_ADDED",
+                  "TOLERANCE_LOOSENED"
+                ]
+              },
+              "hunk": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "kind"
+            ]
+          },
+          "description": "Deterministic heuristics; reviewers must examine each flag"
+        },
+        "conflicts_with_target": {
+          "type": "object",
+          "properties": {
+            "checked": {
+              "type": "boolean"
+            },
+            "target_branch": {
+              "type": "string"
+            },
+            "target_tip_sha": {
+              "$ref": "../common.defs.schema.json#/$defs/GitSha"
+            },
+            "has_conflicts": {
+              "type": "boolean"
+            },
+            "conflicting_files": {
+              "type": "array",
+              "items": {
+                "$ref": "../common.defs.schema.json#/$defs/RepoPath"
+              }
+            },
+            "ahead": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "behind": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "checked",
+            "has_conflicts"
+          ],
+          "description": "Result of a dry-run merge (git merge-tree --write-tree) against the CURRENT target tip; never modifies any ref"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "branch",
+        "base_sha",
+        "head_sha",
+        "merge_base_sha",
+        "files",
+        "stats",
+        "patch_sha256",
+        "conflicts_with_target"
+      ]
+    }
+  }
+}

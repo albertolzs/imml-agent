@@ -1,0 +1,189 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://imml-agent.local/schemas/tools/file.write.schema.json",
+  "title": "Tool contract: file.write",
+  "description": "Write a file in the managed repo worktree (Developer only) or in the invocation scratch directory (every agent). Workflow artifacts are NOT writable here; they are created only with workflow.save_artifact so every write is versioned and hashed.",
+  "x-tool": {
+    "name": "file.write",
+    "group": "file",
+    "mutating": true,
+    "idempotent": true,
+    "requires_idempotency_key": true,
+    "allowed_states": [
+      "DEVELOPMENT (scope repo)",
+      "all agent-active states (scope scratch)"
+    ],
+    "agent_roles": {
+      "developer": "repo + scratch",
+      "qa_engineer": "scratch only",
+      "code_benchmark_reviewer": "scratch only",
+      "issue_triager": "scratch only",
+      "literature_scout": "scratch only",
+      "feature_proposer": "scratch only",
+      "architect_evaluator": "scratch only"
+    },
+    "other_principals": [],
+    "default_deny": true,
+    "errors": [
+      {
+        "code": "PERMISSION_DENIED",
+        "retryable": false,
+        "when": "Role may not write this scope"
+      },
+      {
+        "code": "PATH_DENIED",
+        "retryable": false,
+        "when": "Traversal, symlink, `.git/**`, `.github/**`, CODEOWNERS, secret-pattern or generated paths"
+      },
+      {
+        "code": "HASH_MISMATCH",
+        "retryable": false,
+        "when": "expected_sha256 does not match (concurrent change)"
+      },
+      {
+        "code": "CONFLICT",
+        "retryable": false,
+        "when": "create on existing path"
+      },
+      {
+        "code": "SECRET_DETECTED",
+        "retryable": false,
+        "when": "Content contains a secret; nothing written"
+      },
+      {
+        "code": "RESOURCE_LIMIT",
+        "retryable": false,
+        "when": "Quota exceeded (scratch 50 MiB, repo 200 changed files)"
+      },
+      {
+        "code": "STATE_NOT_ALLOWED",
+        "retryable": false,
+        "when": "Not in DEVELOPMENT for repo scope"
+      }
+    ],
+    "rules": [
+      "Writes use openat2-style no-follow resolution under the scope root; writes through symlinks are refused.",
+      "Only text writes; binary files cannot be created by agents.",
+      "QA test code is delivered as the `qa_test_suite_patch` artifact, never written into the repo worktree by QA."
+    ]
+  },
+  "type": "object",
+  "properties": {
+    "input": {
+      "$ref": "#/$defs/Input"
+    },
+    "output": {
+      "$ref": "#/$defs/Output"
+    }
+  },
+  "required": [
+    "input"
+  ],
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "type": "string",
+          "enum": [
+            "repo",
+            "scratch"
+          ]
+        },
+        "path": {
+          "$ref": "../common.defs.schema.json#/$defs/RepoPath"
+        },
+        "content": {
+          "type": "string",
+          "maxLength": 1048576,
+          "description": "UTF-8 text (<= 1 MiB)"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "create",
+            "overwrite",
+            "append"
+          ],
+          "description": "Default create (fails if exists)"
+        },
+        "expected_sha256": {
+          "$ref": "../common.defs.schema.json#/$defs/Sha256",
+          "description": "Required for overwrite/append: hash of current content (optimistic concurrency)"
+        },
+        "create_parents": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "scope",
+        "path",
+        "content"
+      ]
+    },
+    "Output": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "created": {
+          "type": "boolean"
+        },
+        "bytes_written": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sha256": {
+          "$ref": "../common.defs.schema.json#/$defs/Sha256"
+        },
+        "previous_sha256": {
+          "anyOf": [
+            {
+              "$ref": "../common.defs.schema.json#/$defs/Sha256"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "secret_scan": {
+          "type": "object",
+          "properties": {
+            "passed": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "passed"
+          ]
+        },
+        "worktree_dirty_files": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "scope",
+        "path",
+        "created",
+        "bytes_written",
+        "sha256",
+        "secret_scan"
+      ]
+    }
+  }
+}

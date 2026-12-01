@@ -1,0 +1,304 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://imml-agent.local/schemas/approval_request.schema.json",
+  "title": "Approval request",
+  "description": "Immutable record created by human.request_approval (stored as artifact approval_request). request_sha256 = SHA-256 over the RFC 8785 canonical JSON of this document with request_sha256 removed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "approval_id",
+    "gate",
+    "workflow_id",
+    "proposal_id",
+    "repository",
+    "requested_by",
+    "status",
+    "created_at",
+    "artifacts",
+    "artifact_bundle_sha256",
+    "recommended_decision",
+    "allowed_decisions",
+    "nonce",
+    "request_sha256"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "approval_id": {
+      "$ref": "common.defs.schema.json#/$defs/Uuid"
+    },
+    "gate": {
+      "type": "string",
+      "enum": [
+        "GATE_1",
+        "GATE_2"
+      ]
+    },
+    "workflow_id": {
+      "$ref": "common.defs.schema.json#/$defs/WorkflowId"
+    },
+    "proposal_id": {
+      "$ref": "common.defs.schema.json#/$defs/ProposalId"
+    },
+    "cycle": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "1-based request number for this gate in this workflow"
+    },
+    "repository": {
+      "type": "object",
+      "properties": {
+        "repository_id": {
+          "type": "string"
+        },
+        "full_name": {
+          "type": "string"
+        },
+        "target_branch": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "repository_id",
+        "full_name",
+        "target_branch"
+      ]
+    },
+    "requested_by": {
+      "type": "object",
+      "properties": {
+        "principal": {
+          "type": "string",
+          "enum": [
+            "architect_evaluator",
+            "code_benchmark_reviewer",
+            "orchestrator"
+          ]
+        },
+        "invocation_id": {
+          "anyOf": [
+            {
+              "$ref": "common.defs.schema.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "principal"
+      ],
+      "description": "GATE_1 => architect_evaluator (or orchestrator for re-opened/deferred requests); GATE_2 => code_benchmark_reviewer (or orchestrator for re-opened requests)"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "PENDING",
+        "DECIDED",
+        "DEFERRED",
+        "SUPERSEDED",
+        "CANCELLED"
+      ],
+      "description": "Initial value PENDING. The stored request artifact is immutable; live status is tracked in the approval_requests table"
+    },
+    "created_at": {
+      "$ref": "common.defs.schema.json#/$defs/Timestamp"
+    },
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "PROPOSAL",
+              "IMPLEMENTATION_PLAN",
+              "EVALUATION",
+              "DECISION_BRIEF",
+              "LITERATURE_REPORT",
+              "ISSUE_TRIAGE_REPORT",
+              "APPROVED_PROPOSAL",
+              "APPROVED_PLAN",
+              "IMPLEMENTATION_REPORT",
+              "GIT_DIFF",
+              "COMMIT_LOG",
+              "QA_REPORT",
+              "BENCHMARK_RESULTS",
+              "BENCHMARK_MANIFEST",
+              "REVIEW_REPORT",
+              "QUALITY_GATE_RESULT",
+              "DEPENDENCY_AUDIT",
+              "PR_RECORD"
+            ]
+          },
+          "ref": {
+            "$ref": "common.defs.schema.json#/$defs/ArtifactRef"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "role",
+          "ref"
+        ]
+      },
+      "minItems": 1,
+      "maxItems": 40,
+      "description": "Exact artifact versions+hashes being approved; sorted by (role, artifact_id, version) for hashing"
+    },
+    "artifact_bundle_sha256": {
+      "$ref": "common.defs.schema.json#/$defs/Sha256"
+    },
+    "subject": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "pr_number": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "pr_url": {
+              "type": "string"
+            },
+            "reviewed_head_sha": {
+              "$ref": "common.defs.schema.json#/$defs/GitSha"
+            },
+            "base_branch": {
+              "type": "string"
+            },
+            "base_sha": {
+              "$ref": "common.defs.schema.json#/$defs/GitSha"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "pr_number",
+            "pr_url",
+            "reviewed_head_sha",
+            "base_branch",
+            "base_sha"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "recommended_decision": {
+      "type": "string",
+      "enum": [
+        "APPROVE",
+        "REJECT",
+        "MODIFY",
+        "DEFER"
+      ]
+    },
+    "summary": {
+      "type": "string",
+      "maxLength": 2000
+    },
+    "allowed_decisions": {
+      "const": [
+        "APPROVE",
+        "REJECT",
+        "MODIFY",
+        "DEFER"
+      ]
+    },
+    "modify_scopes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "PROPOSAL",
+          "PLAN",
+          "CODE",
+          "TESTS"
+        ]
+      },
+      "description": "Scopes the human may choose for MODIFY at this gate (GATE_1: PROPOSAL, PLAN; GATE_2: PLAN, CODE, TESTS, PROPOSAL)"
+    },
+    "supersedes": {
+      "anyOf": [
+        {
+          "$ref": "common.defs.schema.json#/$defs/Uuid"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "reopen_reason": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "DEFER_RESUME",
+            "ARTIFACT_CHANGED",
+            "HEAD_CHANGED",
+            "SCOPE_DEVIATION",
+            "MODIFY_CYCLE"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "nonce": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43}$",
+      "description": "256-bit random, base64url, single use; echoed and signed in the response"
+    },
+    "expires_at": {
+      "type": "null",
+      "description": "Always null: requests never time out into a decision"
+    },
+    "request_sha256": {
+      "$ref": "common.defs.schema.json#/$defs/Sha256"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "gate": {
+            "const": "GATE_2"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "subject": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "subject"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "gate": {
+            "const": "GATE_1"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "subject": {
+            "type": "null"
+          }
+        }
+      }
+    }
+  ]
+}

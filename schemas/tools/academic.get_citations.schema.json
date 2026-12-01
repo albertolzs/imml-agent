@@ -1,0 +1,186 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://imml-agent.local/schemas/tools/academic.get_citations.schema.json",
+  "title": "Tool contract: academic.get_citations",
+  "description": "Discover citation relationships (cited-by and references) for a paper across providers that expose them.",
+  "x-tool": {
+    "name": "academic.get_citations",
+    "group": "academic",
+    "mutating": false,
+    "idempotent": true,
+    "requires_idempotency_key": false,
+    "allowed_states": [
+      "RESEARCH_DISCOVERY",
+      "RESEARCH_ANALYSIS",
+      "PROPOSAL_EVALUATION"
+    ],
+    "agent_roles": {
+      "literature_scout": "any paper",
+      "architect_evaluator": "papers referenced by proposals"
+    },
+    "other_principals": [
+      "orchestrator"
+    ],
+    "default_deny": true,
+    "errors": [
+      {
+        "code": "NOT_FOUND",
+        "retryable": false,
+        "when": "Paper unknown"
+      },
+      {
+        "code": "UPSTREAM_UNAVAILABLE",
+        "retryable": true,
+        "when": "No citation-capable provider reachable"
+      },
+      {
+        "code": "RATE_LIMITED",
+        "retryable": true,
+        "when": "Rate limited"
+      },
+      {
+        "code": "SCOPE_VIOLATION",
+        "retryable": false,
+        "when": "Outside allowed set"
+      }
+    ],
+    "rules": [
+      "Providers without citation support return NOT_SUPPORTED in provider_status (arXiv, Papers With Code, OpenReview partially).",
+      "Edges are deduplicated by (citing DOI/arXiv/provider id, cited ...) and keep every contributing provider in `source_provider` of the first sighting plus provenance in the raw artifact."
+    ]
+  },
+  "type": "object",
+  "properties": {
+    "input": {
+      "$ref": "#/$defs/Input"
+    },
+    "output": {
+      "$ref": "#/$defs/Output"
+    }
+  },
+  "required": [
+    "input"
+  ],
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "properties": {
+        "identifier": {
+          "$ref": "../common.defs.schema.json#/$defs/PaperIdentifierQuery"
+        },
+        "direction": {
+          "type": "string",
+          "enum": [
+            "cited_by",
+            "references",
+            "both"
+          ],
+          "description": "Default both"
+        },
+        "providers": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "arxiv",
+              "semantic_scholar",
+              "openalex",
+              "crossref",
+              "papers_with_code",
+              "pubmed",
+              "openreview"
+            ]
+          },
+          "uniqueItems": true,
+          "minItems": 1,
+          "description": "Providers to query; default = all enabled in config"
+        },
+        "year_from": {
+          "type": "integer",
+          "minimum": 1900,
+          "maximum": 2100
+        },
+        "include_contexts": {
+          "type": "boolean",
+          "description": "Citation contexts when the provider supplies them"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "description": "Default 50 per direction"
+        },
+        "cursor": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "identifier"
+      ]
+    },
+    "Output": {
+      "type": "object",
+      "properties": {
+        "paper_key": {
+          "type": "string"
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "$ref": "../common.defs.schema.json#/$defs/CitationEdge"
+          }
+        },
+        "counts": {
+          "type": "object",
+          "properties": {
+            "cited_by": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer"
+              }
+            },
+            "references": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "description": "provider -> count; never summed across providers"
+        },
+        "provider_status": {
+          "type": "array",
+          "items": {
+            "$ref": "../common.defs.schema.json#/$defs/ProviderStatus"
+          }
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "complete": {
+          "type": "boolean"
+        },
+        "retrieved_at": {
+          "$ref": "../common.defs.schema.json#/$defs/Timestamp"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "paper_key",
+        "edges",
+        "provider_status",
+        "complete",
+        "retrieved_at"
+      ]
+    }
+  }
+}
