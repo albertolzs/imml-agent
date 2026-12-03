@@ -221,3 +221,15 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# imml-agent runtime state (memory database, WAL/journal files)
+.imml-agent/*
+!.imml-agent/.gitkeep
+*.db-wal
+*.db-shm
+*.db-journal
+
+# Agent runtime state
+#.agent/
+artifacts/
+.idea/
