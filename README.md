@@ -1,6 +1,22 @@
+<p align="center"><b>A human-gated agentic workflow for proposing, implementing, testing, reviewing, documenting, and submitting changes to the <a href="https://github.com/ocbe-uio/imml">imml</a> repository.</b></p>
+
+[![GitHub License](https://img.shields.io/github/license/ocbe-uio/imml)](https://github.com/ocbe-uio/imml/blob/main/LICENSE)
+
+---
+
 # imml-agent
 
-A human-gated agentic workflow for proposing, implementing, testing, reviewing, documenting, and submitting changes to the [`imml`](https://github.com/ocbe-uio/imml) repository. This repository contains modular instructions and skills for AI coding agents.
+This repository contains modular instructions and skills for AI coding agents.
+
+<p align="center">
+  <a href="#Purpose"><b>Purpose</b></a> &nbsp;·&nbsp;
+  <a href="#Key-files"><b>Key files</b></a> &nbsp;·&nbsp;
+  <a href="#Agent-skills"><b>Agent skills</b></a> &nbsp;·&nbsp;
+  <a href="#Workflow-overview"><b>Workflow overview</b></a> &nbsp;·&nbsp;
+  <a href="#Repository-and-remote-policy"><b>Repository and remote policy</b></a>
+</p>
+
+---
 
 ## Purpose
 
