@@ -4,8 +4,6 @@
 
 [![GitHub License](https://img.shields.io/github/license/ocbe-uio/imml)](https://github.com/ocbe-uio/imml/blob/main/LICENSE)
 
----
-
 This repository contains modular instructions and skills for AI coding agents.
 
 <p align="center">
@@ -15,8 +13,6 @@ This repository contains modular instructions and skills for AI coding agents.
   <a href="#Workflow-overview"><b>Workflow overview</b></a> &nbsp;·&nbsp;
   <a href="#Repository-and-remote-policy"><b>Repository and remote policy</b></a>
 </p>
-
----
 
 ## Purpose
 
