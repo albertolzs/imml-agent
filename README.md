@@ -1,6 +1,6 @@
 <h1 align="center">imml-agent</h1>
 
-<p align="center"><b>A human-gated agentic workflow for proposing, implementing, testing, reviewing, documenting, and submitting changes to the <a href="https://github.com/ocbe-uio/imml">imml</a> repository.</b></p>
+<p align="center"><b>A human-gated agentic workflow for proposing, implementing, testing, reviewing, documenting, and submitting changes to the <a href="https://github.com/ocbe-uio/imml">iMML</a> repository.</b></p>
 
 [![GitHub License](https://img.shields.io/github/license/ocbe-uio/imml)](https://github.com/ocbe-uio/imml/blob/main/LICENSE)
 
@@ -16,7 +16,7 @@ This repository contains modular instructions and skills for AI coding agents.
 
 ## Purpose
 
-`imml-agent` standardizes how AI coding agents operate on the upstream `imml` project. It provides:
+`imml-agent` standardizes how AI coding agents operate on the upstream `iMML` project. It provides:
 
 - an explicit eight-stage development workflow;
 - separate roles for audit, proposal, evaluation, implementation, testing, review, documentation, and submission;
